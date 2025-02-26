@@ -1,0 +1,21 @@
+name: build-localhost-dotnetsdk
+
+services:
+  build-localhost-dotnetsdk:
+    restart: no
+    image: localhost/dotnetsdk
+    build:
+      dockerfile_inline: |
+        FROM mcr.microsoft.com/dotnet/sdk:10.0 AS dotnet-10
+        FROM mcr.microsoft.com/dotnet/sdk:11.0 AS dotnet-11
+
+        FROM alpine:latest AS final
+        COPY --from=dotnet-10 /usr/share/dotnet /usr/share/dotnet
+        COPY --from=dotnet-11 /usr/share/dotnet /usr/share/dotnet
+        ENV DOTNET_ROOT=/usr/share/dotnet
+
+        RUN <<EOFG
+        ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet
+        EOFG
+    network_mode: none
+    entrypoint: ["sleep", "1s"]

@@ -1,0 +1,221 @@
+name: build-localhost-ubuntu-new
+
+services:
+  build-localhost-ubuntu-new:
+    restart: no
+    image: localhost/ubuntu-new
+    build:
+      dockerfile_inline: |
+        FROM ubuntu:26.04
+
+        RUN apt update
+        RUN apt install -y software-properties-common apt-utils
+        RUN add-apt-repository -y universe
+        RUN add-apt-repository -y ppa:xtradeb/apps
+
+        # RUN <<EOFG
+        # curl -fsSL https://repo.fortinet.com/repo/forticlient/7.4/ubuntu/DEB-GPG-KEY | gpg --dearmor -o /etc/apt/trusted.gpg.d/fortinet.gpg
+        # echo "deb [arch=amd64 signed-by=/etc/apt/trusted.gpg.d/fortinet.gpg] https://repo.fortinet.com/repo/forticlient/7.4/ubuntu/ stable non-free" > /etc/apt/sources.list.d/fortinet.list
+        # EOFG
+
+        RUN apt update
+        RUN apt install -y sudo gosu supervisor
+        RUN apt install -y curl ca-certificates bubblewrap slirp4netns iptables iputils-ping nmap socat uidmap iproute2
+        RUN apt install -y gnupg openssl ssh git git-lfs git-filter-repo unzip
+        RUN apt install -y coreutils util-linux dialog libicu78 multipath-tools encfs e2fsprogs cryptsetup
+        RUN apt install -y libfuse2t64 dbus dbus-user-session dbus-x11
+        RUN apt install -y greetd nwg-hello wayvnc sway
+        RUN apt install -y xwayland
+        RUN apt install -y htop mc thunar-archive-plugin
+        RUN apt install -y chromium
+
+
+
+        RUN <<EOFG
+        #=======
+        # noVNC
+        #=======
+
+        mkdir -p /opt
+        NOVNC_VERSION="1.7.0"
+        WEBSOCKIFY_VERSION="0.13.0"
+        OPT_PATH="/opt"
+        curl -fL "https://github.com/novnc/noVNC/archive/refs/tags/v$${NOVNC_VERSION}.zip" -o /tmp/noVNC.zip
+        unzip -q /tmp/noVNC.zip -d /opt
+        rm /tmp/noVNC.zip
+        mv "$${OPT_PATH}/noVNC-$${NOVNC_VERSION}" "$${OPT_PATH}/noVNC"
+        curl -fL "https://github.com/novnc/websockify/archive/refs/tags/v$${WEBSOCKIFY_VERSION}.zip" -o /tmp/websockify.zip
+        unzip -q /tmp/websockify.zip -d /opt
+        rm /tmp/websockify.zip
+        mv "$${OPT_PATH}/websockify-$${WEBSOCKIFY_VERSION}" "$${OPT_PATH}/noVNC/utils/websockify"
+        ln -sfn "$${OPT_PATH}/noVNC/vnc.html" "$${OPT_PATH}/noVNC/index.html"
+        EOFG
+
+        ENV XDG_SESSION_TYPE=wayland
+        ENV VNC_PORT=5900
+        ENV WEB_VNC_PORT=6901
+
+        RUN <<EOFG
+        id -u ubuntu >/dev/null 2>&1 || useradd --create-home --shell /bin/bash ubuntu
+        id -u ubuntu2 >/dev/null 2>&1 || useradd --create-home --shell /bin/bash ubuntu2
+        # echo 'ubuntu ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers.d/user
+        echo -n 'ubuntu:ubuntu' | chpasswd
+        echo -n 'ubuntu2:ubuntu2' | chpasswd
+
+        echo 'kernel.unprivileged_userns_clone=1' >> /etc/sysctl.d/userns.conf
+        echo 'net.ipv4.ip_unprivileged_port_start=0' >> /etc/sysctl.d/userns.conf
+        echo 'fs.inotify.max_user_watches=524288' >> /etc/sysctl.d/userns.conf
+        echo 'fs.inotify.max_user_instances=8192' >> /etc/sysctl.d/userns.conf
+
+        cat <<'EOF' > /usr/bin/chromium-hl
+        #!/usr/bin/env bash
+        exec chromium --headless=new --no-sandbox --disable-dev-shm-usage --disable-gpu $$@
+        EOF
+        chmod 644 /usr/bin/chromium-hl 
+        chmod +x /usr/bin/chromium-hl
+
+        # mkdir -p /etc/profile.d
+        cat <<'EOF' > /etc/profile.d/user-local-bin.sh
+        export USERLOCALBIN="$$HOME/.local/bin"
+        export USERDOTNETTOOLS="$$HOME/.dotnet/tools"
+        export CHROME_BIN="chromium-hl"
+        export PATH=$$PATH:$$USERLOCALBIN:$$USERDOTNETTOOLS
+        if [ ! -d "$$USERLOCALBIN" ]; then
+            mkdir -p "$$USERLOCALBIN"
+        fi
+        export NVM_DIR="$$HOME/.nvm"
+        export NVM_SOURCE="/opt/nvm"
+        if [ ! -d "$$NVM_DIR" ]; then
+            mkdir -p "$$NVM_DIR"
+        fi
+        [ -s "$$NVM_SOURCE/nvm.sh" ] && \. "$$NVM_SOURCE/nvm.sh"
+        [ -s "$$NVM_SOURCE/bash_completion" ] && \. "$$NVM_SOURCE/bash_completion"
+        EOF
+        chmod 644 /etc/profile.d/user-local-bin.sh
+        EOFG
+
+        RUN <<EOFG
+        cat <<'EOF' > /etc/sway/config
+        output * mode 1280x800
+        EOF
+
+        cat <<'EOF' > /etc/greetd/config.toml
+        [terminal]
+        vt = "current"
+
+        [default_session]
+        command = "/usr/local/bin/wayland-greeter"
+        user = "_greetd"
+        EOF
+
+        cat <<'EOF' > /usr/local/bin/wayland-greeter
+        #!/bin/sh
+        export XDG_RUNTIME_DIR=/run/sway
+        export WAYLAND_DISPLAY=/run/sway/wayland-1
+        export GDK_BACKEND=wayland
+        export XDG_SESSION_TYPE=wayland
+        exec /usr/bin/nwg-hello
+        EOF
+        chmod 755 /usr/local/bin/wayland-greeter
+
+        mkdir -p /usr/share/wayland-sessions
+        cat <<'EOF' > /usr/share/wayland-sessions/chromium.desktop
+        [Desktop Entry]
+        Name=Chromium
+        Comment=Chromium Wayland session
+        Exec=/usr/local/bin/chromium-session
+        TryExec=/usr/local/bin/chromium-session
+        Type=Application
+        DesktopNames=Sway
+        EOF
+
+        cat <<'EOF' > /usr/local/bin/chromium-session
+        #!/bin/sh
+        runtime_dir="$${XDG_RUNTIME_DIR:-/run/user/$$(id -u)}"
+        if [ ! -d "$$runtime_dir" ]; then
+            mkdir -p "$$runtime_dir"
+            chmod 700 "$$runtime_dir"
+        fi
+        export XDG_RUNTIME_DIR="$$runtime_dir"
+        export WAYLAND_DISPLAY=/run/sway/wayland-1
+        export XDG_SESSION_TYPE=wayland
+        exec dbus-run-session -- /usr/bin/chromium --ozone-platform=wayland --disable-dev-shm-usage --start-maximized
+        EOF
+        chmod 755 /usr/local/bin/chromium-session
+
+        cat <<'EOF' > /supervisord.conf
+        [supervisord]
+        nodaemon=true
+        user=root
+        pidfile=/var/run/supervisord.pid
+
+        [program:dbus]
+        command=/bin/sh -c "mkdir -p /run/dbus && exec dbus-daemon --system --nofork"
+        priority=10
+        autostart=true
+        autorestart=true
+        stdout_logfile=/dev/stdout
+        stdout_logfile_maxbytes=0
+        stderr_logfile=/dev/stderr
+        stderr_logfile_maxbytes=0
+
+        [program:sway]
+        command=/bin/sh -c "install -d -o _greetd -g _greetd -m 0700 /run/sway && mkdir -p /run/user && chmod 0755 /run/user && exec gosu _greetd env XDG_RUNTIME_DIR=/run/sway WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman /usr/bin/sway --config /etc/sway/config"
+        priority=20
+        autostart=true
+        autorestart=true
+        startsecs=5
+        stdout_logfile=/dev/stdout
+        stdout_logfile_maxbytes=0
+        stderr_logfile=/dev/stderr
+        stderr_logfile_maxbytes=0
+
+        [program:wayland-permissions]
+        command=/bin/sh -c "while true; do if [ -S /run/sway/wayland-1 ]; then chmod 0711 /run/sway && chmod 0666 /run/sway/wayland-1; fi; sleep 1; done"
+        priority=25
+        autostart=true
+        autorestart=true
+        stdout_logfile=/dev/stdout
+        stdout_logfile_maxbytes=0
+        stderr_logfile=/dev/stderr
+        stderr_logfile_maxbytes=0
+
+        [program:wayvnc]
+        command=/bin/sh -c "while [ ! -S /run/sway/wayland-1 ]; do sleep 0.2; done; exec gosu _greetd env XDG_RUNTIME_DIR=/run/sway WAYLAND_DISPLAY=/run/sway/wayland-1 wayvnc 127.0.0.1 %(ENV_VNC_PORT)s"
+        priority=30
+        autostart=true
+        autorestart=true
+        stdout_logfile=/dev/stdout
+        stdout_logfile_maxbytes=0
+        stderr_logfile=/dev/stderr
+        stderr_logfile_maxbytes=0
+
+        [program:greetd]
+        command=/bin/sh -c "while [ ! -S /run/sway/wayland-1 ]; do sleep 0.2; done; exec env XDG_RUNTIME_DIR=/run/sway WAYLAND_DISPLAY=/run/sway/wayland-1 XDG_SESSION_TYPE=wayland /usr/sbin/greetd --config /etc/greetd/config.toml"
+        priority=40
+        autostart=true
+        autorestart=true
+        startsecs=5
+        stdout_logfile=/dev/stdout
+        stdout_logfile_maxbytes=0
+        stderr_logfile=/dev/stderr
+        stderr_logfile_maxbytes=0
+
+        [program:novnc]
+        command=/opt/noVNC/utils/novnc_proxy --vnc localhost:%(ENV_VNC_PORT)s --listen %(ENV_WEB_VNC_PORT)s
+        priority=50
+        autostart=true
+        autorestart=true
+        stdout_logfile=/dev/stdout
+        stdout_logfile_maxbytes=0
+        stderr_logfile=/dev/stderr
+        stderr_logfile_maxbytes=0
+        EOF
+
+        EOFG
+
+        USER root
+        EXPOSE 6901
+        CMD ["/usr/bin/supervisord", "-c", "/supervisord.conf"]
+    network_mode: none
+    entrypoint: ["sleep", "1s"]

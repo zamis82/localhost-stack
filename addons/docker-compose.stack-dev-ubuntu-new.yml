@@ -1,0 +1,38 @@
+name: stack-dev-ubuntu-new
+
+networks:
+  my-network-proxy:
+    external: true
+
+volumes:
+  tmp1:
+
+services:
+  ubuntu-new:
+    restart: no
+    privileged: true
+    image: localhost/ubuntu-new
+    stdin_open: true
+    tty: true
+    shm_size: 1gb
+    networks:
+      - my-network-proxy
+    expose:
+      - 6901
+    # devices:
+    #   - /dev/fuse:/dev/fuse
+    #   - /dev/usb:/dev/usb
+    #   - /dev/bus/usb:/dev/bus/usb
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+    labels:
+      virtual.caddyfile: |
+        http://ubuntu-new.localhost {
+          reverse_proxy ubuntu-new:6901 {
+          }
+        }
+      virtual.homefile: |
+        <div>
+          <a class="shadow" href="http://ubuntu-new.localhost">ubuntu-new</a>
+          <small>http://ubuntu-new.localhost</small>
+        </div>

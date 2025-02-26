@@ -1,0 +1,196 @@
+name: stack-core
+
+networks:
+  my-network-public:
+    name: my-network-public
+    external: false
+  my-network-proxy:
+    name: my-network-proxy
+    external: false
+
+# environment:
+#   BASEDIR: /var/mnt-links
+
+volumes:
+  shared-volumes:
+    external: false
+    name: shared-volumes
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-volumes
+      o: "bind"
+  shared-volumes-host-run:
+    external: false
+    name: shared-volumes-host-run
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/run
+      o: "bind"
+  shared-volumes-proxy-web-data:
+    external: false
+    name: shared-volumes-proxy-web-data
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-volumes/proxy-web-data
+      o: "bind"
+  shared-volumes-proxy-web-letsencrypt:
+    external: false
+    name: shared-volumes-proxy-web-letsencrypt
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-volumes/proxy-web-letsencrypt
+      o: "bind"
+  shared-volumes-portainer-data:
+    external: false
+    name: shared-volumes-portainer-data
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-volumes/portainer-data
+      o: "bind"
+  shared-apps:
+    external: false
+    name: shared-apps
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-apps
+      o: "bind,uid=1000,gid=1000"
+  shared-documents:
+    external: false
+    name: shared-documents
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-documents
+      o: "bind,uid=1000,gid=1000"
+  shared-projects:
+    external: false
+    name: shared-projects
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-projects
+      o: "bind,uid=1000,gid=1000"
+  shared-media:
+    external: false
+    name: shared-media
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-media
+      o: "bind,uid=1000,gid=1000"
+  shared-local:
+    external: false
+    name: shared-local
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-local
+      o: "bind,uid=1000,gid=1000"
+  shared-home-ubuntu:
+    external: false
+    name: shared-home-ubuntu
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-home-ubuntu
+      o: "bind,uid=1000,gid=1000"
+  shared-home-coder:
+    external: false
+    name: shared-home-coder
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-home-coder
+      o: "bind,uid=1000,gid=1000"
+  shared-home-syncthing:
+    external: false
+    name: shared-home-syncthing
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-home-syncthing
+      o: "bind,uid=1000,gid=1000"
+  shared-home-gitea:
+    external: false
+    name: shared-home-gitea
+    driver: local
+    driver_opts:
+      type: none
+      device: /var/mnt-links/shared-home-gitea
+      o: "bind,uid=1000,gid=1000"
+
+services:
+  core-create:
+    restart: no
+    image: bash:5.3.20-alpine3.24
+    network_mode: "none"
+    configs:
+      - source: entrypoint
+        target: /entrypoint.sh
+        mode: 0555
+    volumes:
+      - /var/mnt-links:/var/mnt-links
+    entrypoint: ["/entrypoint.sh"]
+
+  core-use:
+    restart: no
+    image: alpine:3
+    depends_on:
+      - core-create
+    networks:
+      - my-network-public
+      - my-network-proxy
+    volumes:
+      - shared-volumes:/data/shared-volumes:ro
+      - shared-volumes-host-run:/data/shared-volumes-host-run:ro
+      - shared-volumes-portainer-data:/data/shared-volumes-portainer-data:ro
+      - shared-volumes-proxy-web-data:/data/shared-volumes-proxy-web-data:ro
+      - shared-volumes-proxy-web-letsencrypt:/data/shared-volumes-proxy-web-letsencrypt:ro
+      - shared-apps:/data/shared-apps:ro
+      - shared-documents:/data/shared-documents:ro
+      - shared-projects:/data/shared-projects:ro
+      - shared-media:/data/shared-media:ro
+      - shared-local:/data/shared-local:ro
+      - shared-home-ubuntu:/data/shared-home-ubuntu:ro
+      - shared-home-coder:/data/shared-home-coder:ro
+      - shared-home-syncthing:/data/shared-home-syncthing:ro
+      - shared-home-gitea:/data/shared-home-gitea:ro
+    entrypoint: []
+
+configs:
+  entrypoint:
+    content: |
+      #!/usr/bin/env bash
+      BASE_PATH="/var/mnt-links"
+      DIRS_TO_CREATE=(
+        "$$BASE_PATH/shared-volumes"
+        "$$BASE_PATH/shared-volumes/portainer-data"
+        "$$BASE_PATH/shared-volumes/proxy-web-data"
+        "$$BASE_PATH/shared-volumes/proxy-web-letsencrypt"
+        "$$BASE_PATH/shared-apps"
+        "$$BASE_PATH/shared-documents"
+        "$$BASE_PATH/shared-projects"
+        "$$BASE_PATH/shared-media"
+        "$$BASE_PATH/shared-local"
+        "$$BASE_PATH/shared-home-ubuntu"
+        "$$BASE_PATH/shared-home-coder"
+        "$$BASE_PATH/shared-home-syncthing"
+        "$$BASE_PATH/shared-home-gitea"
+      )
+
+      for sub_dir in "$${DIRS_TO_CREATE[@]}"; do
+        if [[ -e "$$sub_dir" || -L "$$sub_dir" ]]; then
+          echo "📂 Skip -> $$sub_dir"
+        else
+          mkdir -p "$$sub_dir"
+          echo "✅ Created: $$sub_dir"
+        fi
+        chown 1000:1000 "$$sub_dir"
+        chmod 755 "$$sub_dir"
+      done
