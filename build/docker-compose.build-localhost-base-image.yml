@@ -1,0 +1,105 @@
+name: build-localhost-base-image
+
+services:
+  build-localhost-base-image:
+    restart: no
+    image: localhost/build-localhost-base-image
+    build:
+      dockerfile_inline: |
+        FROM ubuntu:26.04
+        ARG TARGETARCH
+
+        RUN apt update
+        RUN apt install -y software-properties-common apt-utils
+        RUN add-apt-repository -y universe
+        RUN add-apt-repository -y ppa:xtradeb/apps
+
+        # RUN <<EOFG
+        # curl -fsSL https://repo.fortinet.com/repo/forticlient/7.4/ubuntu/DEB-GPG-KEY | gpg --dearmor -o /etc/apt/trusted.gpg.d/fortinet.gpg
+        # echo "deb [arch=amd64 signed-by=/etc/apt/trusted.gpg.d/fortinet.gpg] https://repo.fortinet.com/repo/forticlient/7.4/ubuntu/ stable non-free" > /etc/apt/sources.list.d/fortinet.list
+        # EOFG
+
+        RUN apt update
+        RUN apt install -y sudo gosu supervisor
+        RUN apt install -y curl ca-certificates bubblewrap slirp4netns iptables iputils-ping nmap socat uidmap iproute2
+        RUN apt install -y gnupg openssl ssh git git-lfs git-filter-repo unzip
+        RUN apt install -y coreutils util-linux dialog libicu78 multipath-tools encfs e2fsprogs cryptsetup
+        RUN apt install -y libfuse2t64 dbus dbus-user-session dbus-x11
+        RUN apt install -y greetd nwg-hello 
+        RUN apt install -y seatd wayvnc xwayland
+        RUN apt install -y wlr-randr labwc sway cage 
+        RUN apt install -y python3-pam
+        RUN apt install -y htop mc thunar-archive-plugin
+        RUN apt install -y chromium
+
+        RUN <<EOFG
+        echo 'kernel.unprivileged_userns_clone=1' >> /etc/sysctl.d/userns.conf
+        echo 'net.ipv4.ip_unprivileged_port_start=0' >> /etc/sysctl.d/userns.conf
+        echo 'fs.inotify.max_user_watches=524288' >> /etc/sysctl.d/userns.conf
+        echo 'fs.inotify.max_user_instances=8192' >> /etc/sysctl.d/userns.conf
+        EOFG
+
+        ARG S6_OVERLAY_VERSION=3.2.3.2
+        ENV S6_CMD_USE_TERMINAL=1
+        RUN <<EOFG
+        case "$${TARGETARCH}" in
+          amd64) S6_ARCH="x86_64" ;;
+          arm64) S6_ARCH="aarch64" ;;
+          *) echo "Unsupported arch: $${TARGETARCH}" && exit 1 ;;
+        esac
+        curl -fsSL "https://github.com/just-containers/s6-overlay/releases/download/v$${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz" | tar -C / -Jxpf -
+        curl -fsSL "https://github.com/just-containers/s6-overlay/releases/download/v$${S6_OVERLAY_VERSION}/s6-overlay-$${S6_ARCH}.tar.xz" | tar -C / -Jxpf -
+
+        cat <<'EOF' > /supervisord.conf
+        [supervisord]
+        nodaemon=true
+        user=root
+        pidfile=/var/run/supervisord.pid
+        EOF
+
+        cat <<'EOF' > /usr/local/bin/s6-add
+        #!/usr/bin/env bash
+        PTYPE="$$1" # oneshot,longrun
+        shift
+        PNAME="$$1" # program name
+        shift
+
+        BDIR="/etc/s6-overlay/s6-rc.d"
+        PDIR="$$BDIR/$$PNAME"
+        PRUN="$$PDIR/run"
+        mkdir -p "$$PDIR"
+
+        echo "$$PTYPE" >> "$$PDIR/type"
+        echo "#!/command/with-contenv sh" >> "$$PRUN"
+        echo "set -e" >> "$$PRUN"
+        echo "exec 2>&1" >> "$$PRUN"
+        printf '%s\n' "$$*" >> "$$PRUN"
+        chmod 755 "$$PRUN"
+        mkdir -p "$$BDIR/user/contents.d"
+        touch "$$BDIR/user/contents.d/$$PNAME"
+
+        mkdir -p /opt/supervisord
+        echo "#!/usr/bin/env bash" >> /opt/supervisord/$$PNAME.sh
+        echo "set -e" >> /opt/supervisord/$$PNAME.sh
+        echo "exec 2>&1" >> /opt/supervisord/$$PNAME.sh
+        printf '%s\n' "$$*" >> /opt/supervisord/$$PNAME.sh
+        chmod 755 /opt/supervisord/$$PNAME.sh
+        
+        echo "" >> /supervisord.conf
+        echo "" >> /supervisord.conf
+        echo "[program:$$PNAME]" >> /supervisord.conf
+        echo "command=/opt/supervisord/$$PNAME.sh" >> /supervisord.conf
+        echo "autostart=true" >> /supervisord.conf
+        echo "autorestart=true" >> /supervisord.conf
+        echo "stdout_logfile=/dev/stdout" >> /supervisord.conf
+        echo "stdout_logfile_maxbytes=0" >> /supervisord.conf
+        echo "stderr_logfile=/dev/stderr" >> /supervisord.conf
+        echo "stderr_logfile_maxbytes=0" >> /supervisord.conf
+        EOF
+        chmod 755 /usr/local/bin/s6-add
+        EOFG
+
+        # CMD ["/init"]
+        CMD ["supervisord", "-c", "/supervisord.conf"]
+    network_mode: none
+    entrypoint: ["sleep", "1s"]

@@ -17,7 +17,7 @@ volumes:
 services:
   localai:
     restart: unless-stopped    
-    image: localai/localai:v5.0.1
+    image: localai/localai:v5.2.0
     cpu_shares: 32
     networks:
       - my-network-proxy

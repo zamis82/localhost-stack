@@ -15,7 +15,7 @@ volumes:
 services:  
   coder:
     restart: unless-stopped
-    image: localhost/coder
+    image: localhost/build-localhost-coder
     privileged: true
     networks:
       - my-network-proxy
