@@ -74,6 +74,20 @@ services:
         chmod 644 /usr/bin/chromium-hl 
         chmod +x /usr/bin/chromium-hl
 
+        cat <<'EOF' > /my-program-session
+        #!/bin/sh
+        runtime_dir="$${XDG_RUNTIME_DIR:-/run/user/$$(id -u)}"
+        if [ ! -d "$$runtime_dir" ]; then
+            mkdir -p "$$runtime_dir"
+            chmod 700 "$$runtime_dir"
+        fi
+        export XDG_RUNTIME_DIR="$$runtime_dir"
+        export WAYLAND_DISPLAY=/run/sway/wayland-1
+        export XDG_SESSION_TYPE=wayland
+        exec dbus-run-session -- /usr/bin/chromium --ozone-platform=wayland --disable-dev-shm-usage --start-maximized
+        EOF
+        chmod 755 /my-program-session
+
         # mkdir -p /etc/profile.d
         cat <<'EOF' > /etc/profile.d/user-local-bin.sh
         export USERLOCALBIN="$$HOME/.local/bin"
@@ -119,29 +133,15 @@ services:
         chmod 755 /usr/local/bin/wayland-greeter
 
         mkdir -p /usr/share/wayland-sessions
-        cat <<'EOF' > /usr/share/wayland-sessions/chromium.desktop
+        cat <<'EOF' > /usr/share/wayland-sessions/my-program-session.desktop
         [Desktop Entry]
-        Name=Chromium
-        Comment=Chromium Wayland session
-        Exec=/usr/local/bin/chromium-session
-        TryExec=/usr/local/bin/chromium-session
+        Name=My Program
+        Comment=My Program Wayland session
+        Exec=/my-program-session
+        TryExec=/my-program-session
         Type=Application
         DesktopNames=Sway
         EOF
-
-        cat <<'EOF' > /usr/local/bin/chromium-session
-        #!/bin/sh
-        runtime_dir="$${XDG_RUNTIME_DIR:-/run/user/$$(id -u)}"
-        if [ ! -d "$$runtime_dir" ]; then
-            mkdir -p "$$runtime_dir"
-            chmod 700 "$$runtime_dir"
-        fi
-        export XDG_RUNTIME_DIR="$$runtime_dir"
-        export WAYLAND_DISPLAY=/run/sway/wayland-1
-        export XDG_SESSION_TYPE=wayland
-        exec dbus-run-session -- /usr/bin/chromium --ozone-platform=wayland --disable-dev-shm-usage --start-maximized
-        EOF
-        chmod 755 /usr/local/bin/chromium-session
 
         cat <<'EOF' > /supervisord.conf
         [supervisord]
