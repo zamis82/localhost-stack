@@ -20,11 +20,12 @@ services:
         RUN apt install -y gnupg openssl ssh git git-lfs git-filter-repo unzip
         RUN apt install -y coreutils util-linux dialog libicu78 multipath-tools encfs e2fsprogs cryptsetup
         RUN apt install -y libfuse2t64 dbus dbus-user-session dbus-x11
-        RUN apt install -y greetd nwg-hello 
+        RUN apt install -y greetd nwg-hello
         RUN apt install -y seatd wayvnc xwayland
-        RUN apt install -y wlr-randr labwc sway cage 
+        RUN apt install -y wlr-randr labwc sway cage
+        RUN apt install -y libsecret-1-0 libsecret-tools
+        RUN apt install -y gnome-keyring libpam-gnome-keyring
         RUN apt install -y python3-pam
-        RUN apt install -y libsecret-1-0 libsecret-tools gnome-keyring
         RUN apt install -y htop mc thunar-archive-plugin
         RUN apt install -y chromium
 
@@ -43,8 +44,8 @@ services:
           arm64) S6_ARCH="aarch64" ;;
           *) echo "Unsupported arch: $${TARGETARCH}" && exit 1 ;;
         esac
-        curl -fsSL "https://github.com/just-containers/s6-overlay/releases/download/v$${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz" | tar -C / -Jxpf -
-        curl -fsSL "https://github.com/just-containers/s6-overlay/releases/download/v$${S6_OVERLAY_VERSION}/s6-overlay-$${S6_ARCH}.tar.xz" | tar -C / -Jxpf -
+        # curl -fsSL "https://github.com/just-containers/s6-overlay/releases/download/v$${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz" | tar -C / -Jxpf -
+        # curl -fsSL "https://github.com/just-containers/s6-overlay/releases/download/v$${S6_OVERLAY_VERSION}/s6-overlay-$${S6_ARCH}.tar.xz" | tar -C / -Jxpf -
 
         cat <<'EOF' > /supervisord.conf
         [supervisord]

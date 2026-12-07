@@ -15,20 +15,24 @@ services:
     build:
       dockerfile_inline: |
         # FROM germannewsmaker/nexterm:development
-        FROM nexterm/aio:1.2.2-BETA
+        FROM nexterm/aio:1.2.3-BETA
         USER root
         ENV USERAPP=nexterm
         RUN apk add gosu
-        RUN addgroup $$USERAPP && adduser -D -G $$USERAPP $$USERAPP
-        RUN chown -R $$USERAPP:$$USERAPP /app
+        RUN addgroup nexterm && adduser -D -G nexterm nexterm
+        # RUN chown -R nexterm:nexterm /app
 
-        RUN cat <<'EOF' > /entrypoint.sh
+        RUN <<EOFG
+        
+        cat <<'EOF' > /entrypoint.sh
         #!/usr/bin/env sh
         set -ex
-        chown -R $$USERAPP:$$USERAPP /app/data
-        exec gosu $$USERAPP "$$@"
+        chown -R nexterm:nexterm /app/data
+        exec gosu nexterm "$$@"
         EOF
-        RUN chmod +x /entrypoint.sh
+        chmod +x /entrypoint.sh
+        
+        EOFG
 
         WORKDIR /app
         ENTRYPOINT ["/entrypoint.sh"]

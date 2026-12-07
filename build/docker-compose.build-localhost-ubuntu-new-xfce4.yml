@@ -9,6 +9,8 @@ services:
         FROM localhost/build-localhost-base-image
 
         RUN apt install -y xfce4
+        RUN apt install -y xfce4-goodies
+        RUN apt install -y xrdp
         RUN apt install -y xdg-utils
 
         RUN <<EOFG
@@ -29,6 +31,182 @@ services:
         rm /tmp/websockify.zip
         mv "$${OPT_PATH}/websockify-$${WEBSOCKIFY_VERSION}" "$${OPT_PATH}/noVNC/utils/websockify"
         ln -sfn "$${OPT_PATH}/noVNC/vnc.html" "$${OPT_PATH}/noVNC/index.html"
+
+        cat <<'EOF' > /opt/noVNC/app/clipboard-sync.js
+        export function setupClipboardSync(UI) {
+            let lastText = null;
+            let pendingRemote = null;
+            let revision = 0;
+            let reading = null;
+            let writing = false;
+            let readBlocked = false;
+            let writeBlocked = false;
+            let warned = false;
+            let pasteKeyDown = false;
+
+            function warn() {
+                if (!warned) {
+                    UI.showStatus("Clipboard synchronization is unavailable. Use the Clipboard panel or allow clipboard access.", "warning");
+                    warned = true;
+                }
+            }
+
+            async function writeRemote(force = false) {
+                if (!UI.connected || !document.hasFocus() || pendingRemote === null || writing) return;
+                if (writeBlocked && !force) return;
+                if (!navigator.clipboard || !window.isSecureContext) {
+                    warn();
+                    return;
+                }
+                writing = true;
+                const text = pendingRemote;
+                const connection = UI.rfb;
+                try {
+                    await navigator.clipboard.writeText(text);
+                    if (UI.connected && UI.rfb === connection) {
+                        lastText = text;
+                        if (pendingRemote === text) pendingRemote = null;
+                    }
+                    writeBlocked = false;
+                    warned = false;
+                } catch (error) {
+                    writeBlocked = true;
+                    console.warn("Could not write remote clipboard:", error);
+                    warn();
+                } finally {
+                    writing = false;
+                }
+                if (pendingRemote !== null && pendingRemote !== text) void writeRemote();
+            }
+
+            async function readLocal(force = false) {
+                if (!UI.connected || UI.rfb.viewOnly || !document.hasFocus() || pendingRemote !== null) return;
+                if (reading) {
+                    try {
+                        await reading;
+                    } catch (error) {
+                        // The original read reports the failure.
+                    }
+                    if (force) return readLocal(true);
+                    return;
+                }
+                if (!navigator.clipboard || !window.isSecureContext) {
+                    warn();
+                    return;
+                }
+                if (readBlocked && !force) return;
+                const startedAt = revision;
+                const connection = UI.rfb;
+                reading = navigator.clipboard.readText();
+                try {
+                    const text = await reading;
+                    if (UI.connected && UI.rfb === connection && document.hasFocus() &&
+                        startedAt === revision && pendingRemote === null && text !== lastText) {
+                        UI.rfb.clipboardPasteFrom(text);
+                        document.getElementById("noVNC_clipboard_text").value = text;
+                        lastText = text;
+                    }
+                    readBlocked = false;
+                    warned = false;
+                } catch (error) {
+                    readBlocked = true;
+                    console.warn("Could not read local clipboard:", error);
+                    warn();
+                } finally {
+                    reading = null;
+                }
+            }
+
+            const receive = UI.clipboardReceive;
+            UI.clipboardReceive = function (event) {
+                receive.call(UI, event);
+                revision += 1;
+                pendingRemote = event.detail.text;
+                writeBlocked = false;
+                void writeRemote();
+            };
+
+            const send = UI.clipboardSend;
+            UI.clipboardSend = function () {
+                revision += 1;
+                pendingRemote = null;
+                lastText = document.getElementById("noVNC_clipboard_text").value;
+                send.call(UI);
+            };
+
+            const connected = UI.connectFinished;
+            UI.connectFinished = function (event) {
+                connected.call(UI, event);
+                lastText = null;
+                pendingRemote = null;
+                revision += 1;
+                readBlocked = false;
+                writeBlocked = false;
+                void readLocal();
+            };
+
+            window.addEventListener("focus", () => {
+                if (pendingRemote !== null) void writeRemote(true);
+                else void readLocal(true);
+            });
+            document.addEventListener("visibilitychange", () => {
+                if (!document.hidden && document.hasFocus()) {
+                    if (pendingRemote !== null) void writeRemote(true);
+                    else void readLocal(true);
+                }
+            });
+            document.getElementById("noVNC_clipboard_button").addEventListener("click", () => {
+                if (pendingRemote !== null) void writeRemote(true);
+                else void readLocal(true);
+            });
+            window.setInterval(() => {
+                if (pendingRemote !== null) void writeRemote();
+                else void readLocal();
+            }, 1000);
+
+            window.addEventListener("keydown", async (event) => {
+                if (!UI.connected || UI.rfb.viewOnly || event.code !== "KeyV" ||
+                    !event.ctrlKey || event.altKey || event.metaKey ||
+                    event.target.tagName !== "CANVAS" ||
+                    !event.target.closest("#noVNC_container")) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                if (event.repeat) return;
+                pasteKeyDown = true;
+                const connection = UI.rfb;
+                await readLocal(true);
+                if (!UI.connected || UI.rfb !== connection) return;
+                UI.rfb.sendKey(0xffe3, "ControlLeft", true);
+                if (event.shiftKey) UI.rfb.sendKey(0xffe1, "ShiftLeft", true);
+                UI.rfb.sendKey(event.shiftKey ? 0x56 : 0x76, "KeyV");
+                if (event.shiftKey) UI.rfb.sendKey(0xffe1, "ShiftLeft", false);
+                UI.rfb.sendKey(0xffe3, "ControlLeft", false);
+            }, true);
+            window.addEventListener("keyup", (event) => {
+                if (pasteKeyDown && event.code === "KeyV") {
+                    pasteKeyDown = false;
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
+            }, true);
+        }
+        EOF
+
+        python3 - <<'PY'
+        from pathlib import Path
+
+        page = Path("/opt/noVNC/vnc.html")
+        html = page.read_text()
+        marker = '        UI.start({ settings: { defaults: defaults,'
+        if html.count(marker) != 1:
+            raise SystemExit("Unexpected noVNC startup script")
+        html = html.replace(marker, '        setupClipboardSync(UI);\n' + marker)
+        marker = '        import UI from "./app/ui.js";'
+        if html.count(marker) != 1:
+            raise SystemExit("Unexpected noVNC UI import")
+        html = html.replace(marker, marker + '\n        import { setupClipboardSync } from "./app/clipboard-sync.js";')
+        page.write_text(html)
+        PY
         EOFG
 
         ENV XDG_SESSION_TYPE=wayland
@@ -82,6 +260,18 @@ services:
         exit 1
         EOF
         chmod 755 /my-program-session
+
+        sed -i 's/^session\s*required\s*pam_loginuid.so/# session required pam_loginuid.so/g' /etc/pam.d/xrdp-sesman
+        cat <<'EOF' > /etc/skel/.xsession
+        #!/bin/sh
+        set -eu
+        export XDG_SESSION_TYPE=wayland
+        export GDK_BACKEND=wayland
+        export QT_QPA_PLATFORM=wayland
+        exec dbus-run-session -- labwc -s "startxfce4 --wayland"
+        EOF
+        chmod 755 /etc/skel/.xsession
+
         EOFG
 
         RUN <<EOFG
@@ -517,6 +707,8 @@ services:
         s6-add longrun dbus 'mkdir -p /run/dbus && exec dbus-daemon --system --nofork'
         s6-add longrun websockify 'mkdir -p /run/websockify && touch /run/websockify/tokens && chmod 0700 /run/websockify && exec /opt/noVNC/utils/websockify/run --token-plugin TokenFile --token-source /run/websockify/tokens 127.0.0.1:6902'
         s6-add longrun session-broker 'exec /usr/local/bin/session-broker'
+        s6-add longrun xrdp-sesman 'exec xrdp-sesman -n'
+        s6-add longrun xrdp 'exec xrdp --nodaemon'
         EOFG
 
         USER root

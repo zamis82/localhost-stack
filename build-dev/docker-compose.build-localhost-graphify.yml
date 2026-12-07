@@ -7,7 +7,7 @@ services:
     build:
       dockerfile_inline: |
         FROM python:3.11-slim
-        RUN pip install --no-cache-dir graphifyy==0.9.125
+        RUN pip install --no-cache-dir graphifyy==0.9.128
 
         RUN <<EOFG
         cat <<'EOF' > /setup.sh
