@@ -5,8 +5,6 @@ networks:
     external: true
 
 volumes:
-  shared-home-ubuntu:
-    external: true
   shared-apps:
     external: true
 
@@ -16,9 +14,6 @@ services:
     privileged: true
     image: localhost/build-localhost-ubuntu-new-xfce4
     configs:
-      - source: custom_startup
-        target: /custom_startup.sh
-        mode: 0555
       - source: bashrc
         target: /home/ubuntu/.bashrc
         mode: 0555
@@ -35,7 +30,6 @@ services:
     #   - /dev/bus/usb:/dev/bus/usb
     volumes:
       - /etc/localtime:/etc/localtime:ro
-      # - shared-home-ubuntu:/home/ubuntu:rw
       - shared-apps:/external/shared-apps:rw
     labels:
       virtual.caddyfile: |
@@ -50,19 +44,6 @@ services:
         </div>
 
 configs:
-  custom_startup:
-    content: |
-      #!/usr/bin/env bash
-      set -ex
-      mkdir -p /var/run/user && chmod 1777 /var/run/user
-      mkdir -p $$XDG_RUNTIME_DIR && chown 1000:1000 $$XDG_RUNTIME_DIR
-      gosu ubuntu mkdir -p /home/ubuntu/.local/share/docker
-      export DOCKERD_ROOTLESS_ROOTLESSKIT_FLAGS="-p 0.0.0.0:2375:0.0.0.0:2375/tcp"
-      # exec gosu kasm-user /usr/bin/desktop_ready && 
-      exec gosu ubuntu /usr/bin/dockerd-rootless.sh -H unix:///var/run/user/docker.sock
-      sleep 100s
-
   bashrc:
     content: |
       source /etc/profile
-      export PATH=$$PATH:/home/ubuntu/bin

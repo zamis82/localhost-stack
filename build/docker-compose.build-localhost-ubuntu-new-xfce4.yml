@@ -9,6 +9,7 @@ services:
         FROM localhost/build-localhost-base-image
 
         RUN apt install -y xfce4
+        RUN apt install -y xdg-utils
 
         RUN <<EOFG
         #=======
