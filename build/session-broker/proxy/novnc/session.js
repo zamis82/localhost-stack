@@ -7,20 +7,50 @@ const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 
+/**
+ * @typedef {object} Account
+ * @property {string} name - System login name.
+ * @property {number} uid - User ID.
+ * @property {number} gid - Primary group ID.
+ * @property {string} home - Home directory.
+ * @property {string} shell - Login shell.
+ */
+
+/** @typedef {import('node:child_process').ChildProcess & {failed: Error|null}} SessionProcess */
+
+/**
+ * @typedef {object} DesktopSession
+ * @property {SessionProcess[]} processes - XFCE and WayVNC processes.
+ * @property {number} [port] - WayVNC port, assigned once the session is ready.
+ */
+
 const execFileAsync = promisify(execFile);
 const tokenFile = '/run/websockify/tokens';
+/** @type {Map<string, DesktopSession>} */
 const sessions = new Map();
+/** @type {Map<string, {expires: number, token: string}>>} */
 const tokens = new Map();
+/** @type {Map<string, Error>} */
 const failures = new Map();
 let queue = Promise.resolve();
 let closing = false;
 
+/**
+ * Run a state-changing operation after earlier queued operations.
+ * @template T
+ * @param {() => (T|Promise<T>)} action - Operation to serialize.
+ * @returns {Promise<Awaited<T>>} Operation result or rejection.
+ */
 function serialized(action) {
     const result = queue.then(action);
     queue = result.catch(() => {});
     return result;
 }
 
+/**
+ * List system accounts with eligible UIDs and login shells.
+ * @returns {Promise<Account[]>} Eligible accounts.
+ */
 async function accounts() {
     const { stdout } = await execFileAsync('/usr/bin/getent', ['passwd'], { maxBuffer: 8 * 1024 * 1024 });
     return stdout.trim().split('\n').map((line) => {
@@ -30,6 +60,12 @@ async function accounts() {
         !['/usr/sbin/nologin', '/sbin/nologin', '/bin/false'].includes(account.shell));
 }
 
+/**
+ * Authenticate an account and check its PAM account policy.
+ * @param {string} username - System login name.
+ * @param {string} password - Password passed to pamtester through stdin.
+ * @returns {Promise<boolean>} False for rejected credentials; rejects for PAM client errors.
+ */
 function authenticate(username, password) {
     return new Promise((resolve, reject) => {
         const child = spawn('/usr/bin/pamtester', ['login', username, 'authenticate', 'acct_mgmt'], {
@@ -37,8 +73,8 @@ function authenticate(username, password) {
         });
         let stderr = '';
         child.stderr.setEncoding('utf8');
-        child.stderr.on('data', (data) => { stderr += data; });
-        child.stdin.on('error', (error) => {
+        child.stderr.on('data', /** @param {string} data - PAM diagnostic output. */ (data) => { stderr += data; });
+        child.stdin.on('error', /** @param {NodeJS.ErrnoException} error - Error writing credentials. */ (error) => {
             if (error.code !== 'EPIPE') console.error('PAM input error:', error.message);
         });
         child.on('error', reject);
@@ -51,6 +87,14 @@ function authenticate(username, password) {
     });
 }
 
+/**
+ * Start a detached process as the session user.
+ * @param {Account} account - User whose identity and home directory are used.
+ * @param {NodeJS.ProcessEnv} env - Child process environment.
+ * @param {string} command - Executable to run through gosu.
+ * @param {string[]} args - Executable arguments.
+ * @returns {SessionProcess} Started process, with spawn errors recorded in `failed`.
+ */
 function startProcess(account, env, command, args) {
     const child = spawn('/usr/sbin/gosu', [account.name, command, ...args], {
         cwd: account.home, env, detached: true, stdio: ['ignore', 'inherit', 'inherit'],
@@ -60,12 +104,31 @@ function startProcess(account, env, command, args) {
     return child;
 }
 
+/**
+ * Check whether a session process has neither failed to start nor exited.
+ * @param {SessionProcess} child - Process to check.
+ * @returns {boolean} Whether the process is still running.
+ */
 function alive(child) {
     return !child.failed && child.exitCode === null && child.signalCode === null;
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Wait for a duration without blocking the event loop.
+ * @param {number} ms - Delay in milliseconds.
+ * @returns {Promise<void>}
+ */
+const sleep = (ms) => new Promise(/** @param {() => void} resolve - Completes the delay. */ (resolve) => setTimeout(resolve, ms));
 
+/**
+ * Poll a readiness check while a process remains alive.
+ * @template T
+ * @param {SessionProcess} child - Process expected to become ready.
+ * @param {() => (T|Promise<T>)} check - Returns a truthy value when ready.
+ * @param {string} description - Process description used in errors.
+ * @returns {Promise<T>} The first truthy readiness value.
+ * @throws {Error} If the process exits or readiness times out.
+ */
 async function waitReady(child, check, description) {
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
@@ -77,6 +140,11 @@ async function waitReady(child, check, description) {
     throw new Error(`Timed out waiting for ${description}`);
 }
 
+/**
+ * Terminate session process groups, escalating to SIGKILL after three seconds.
+ * @param {DesktopSession} session - Session whose processes should stop.
+ * @returns {Promise<void>}
+ */
 async function stopSession(session) {
     for (const child of [...session.processes].reverse()) {
         if (alive(child) && child.pid) {
@@ -92,17 +160,27 @@ async function stopSession(session) {
     }
 }
 
+/**
+ * Obtain an available loopback port and release it for WayVNC.
+ * @returns {Promise<number>} Available port number.
+ */
 function reservePort() {
     return new Promise((resolve, reject) => {
         const server = net.createServer();
         server.on('error', reject);
         server.listen(0, '127.0.0.1', () => {
+            /** @type {number} */
             const port = server.address().port;
             server.close((error) => error ? reject(error) : resolve(port));
         });
     });
 }
 
+/**
+ * Probe whether a service accepts connections on a loopback port.
+ * @param {number} port - Port to probe.
+ * @returns {Promise<boolean>} Whether a connection succeeded.
+ */
 function canConnect(port) {
     return new Promise((resolve) => {
         const socket = net.connect(port, '127.0.0.1');
@@ -114,6 +192,11 @@ function canConnect(port) {
     });
 }
 
+/**
+ * Reuse a live desktop session or start XFCE Wayland and WayVNC for an account.
+ * @param {Account} account - User who owns the session.
+ * @returns {Promise<DesktopSession>} Ready desktop session.
+ */
 async function getSession(account) {
     const existing = sessions.get(account.name);
     if (existing && existing.processes.every(alive)) return existing;
@@ -168,6 +251,10 @@ async function getSession(account) {
     }
 }
 
+/**
+ * Atomically write live session tokens for websockify with owner-only permissions.
+ * @returns {Promise<void>}
+ */
 async function writeTokens() {
     await fs.mkdir(path.dirname(tokenFile), { recursive: true, mode: 0o700 });
     const lines = [];
@@ -181,6 +268,10 @@ async function writeTokens() {
     await fs.rename(temporary, tokenFile);
 }
 
+/**
+ * Remove expired tokens and update the token file if necessary.
+ * @returns {Promise<void>}
+ */
 async function pruneTokens() {
     let changed = false;
     for (const [token, entry] of tokens) {
@@ -189,6 +280,12 @@ async function pruneTokens() {
     if (changed) await writeTokens();
 }
 
+/**
+ * Authenticate a user, start or reuse their desktop, and issue a session token.
+ * @param {string} username - System login name.
+ * @param {string} password - Password for PAM authentication.
+ * @returns {Promise<{status: number, body: {token?: string, error?: string}}>} HTTP status and response body.
+ */
 async function login(username, password) {
     return serialized(async () => {
         if (closing) throw new Error('Broker is shutting down');
@@ -212,6 +309,11 @@ async function login(username, password) {
     });
 }
 
+/**
+ * Check whether a token is present and not expired.
+ * @param {string} token - Token presented by a WebSocket client.
+ * @returns {Promise<boolean>} Whether the token is valid.
+ */
 function validToken(token) {
     return serialized(async () => {
         await pruneTokens();
@@ -219,10 +321,18 @@ function validToken(token) {
     });
 }
 
+/**
+ * Initialize the token file before the broker starts listening.
+ * @returns {Promise<void>}
+ */
 async function initialize() {
     await serialized(writeTokens);
 }
 
+/**
+ * Stop managed sessions and clear all tokens during broker shutdown.
+ * @returns {Promise<void>}
+ */
 async function close() {
     closing = true;
     await serialized(async () => {

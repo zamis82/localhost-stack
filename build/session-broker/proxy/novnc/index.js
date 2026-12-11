@@ -4,11 +4,23 @@ const path = require('node:path');
 const { serveFile, sameOrigin } = require('../../lib/http');
 const session = require('./session');
 
+/**
+ * Send a JSON response.
+ * @param {import('node:http').ServerResponse} response - Response to complete.
+ * @param {number} status - HTTP status code.
+ * @param {unknown} value - JSON-serializable response payload.
+ * @returns {void}
+ */
 function json(response, status, value) {
     response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
     response.end(JSON.stringify(value));
 }
 
+/**
+ * Read and validate a size-limited login request body.
+ * @param {import('node:http').IncomingMessage} request - Request containing JSON credentials.
+ * @returns {Promise<{username: string, password: string}|{status: number}>} Credentials or an HTTP error status.
+ */
 async function readCredentials(request) {
     const length = Number(request.headers['content-length']);
     if (!Number.isInteger(length) || length <= 0 || length > 8192) return { status: 413 };
@@ -36,6 +48,13 @@ module.exports = {
     href: '/novnc/',
     initialize: session.initialize,
     close: session.close,
+    /**
+     * Handle noVNC login, user listing, and static asset requests.
+     * @param {import('node:http').IncomingMessage} request - Incoming request.
+     * @param {import('node:http').ServerResponse} response - Response to complete if handled.
+     * @param {URL} url - Parsed request URL.
+     * @returns {Promise<boolean>} Whether this module handled the request.
+     */
     async handleRequest(request, response, url) {
         if (url.pathname === '/users' && request.method === 'GET') {
             json(response, 200, (await session.accounts()).map((account) => account.name).sort());
@@ -78,6 +97,16 @@ module.exports = {
         }
         return false;
     },
+    /**
+     * Authenticate a noVNC WebSocket upgrade and forward it to websockify.
+     * @param {import('node:http').IncomingMessage} request - Upgrade request.
+     * @param {import('node:net').Socket} socket - Client connection.
+     * @param {Buffer} head - Bytes already read after the HTTP headers.
+     * @param {URL} url - Parsed request URL, including its token.
+     * @param {object} helpers - Broker-provided upgrade helpers.
+     * @param {typeof import('../../lib/http').proxyUpgrade} helpers.proxyUpgrade - Local WebSocket proxy.
+     * @returns {Promise<boolean>} Whether this module handled the upgrade.
+     */
     async handleUpgrade(request, socket, head, url, { proxyUpgrade }) {
         if (url.pathname !== '/websockify') return false;
         if (!await session.validToken(url.searchParams.get('token') || '')) {

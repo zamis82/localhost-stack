@@ -17,9 +17,11 @@
     <p id="message" role="status"></p>
   </main>
   <script>
-    fetch('/modules').then(response => {
+    fetch('/modules').then(async response => {
       if (!response.ok) throw new Error('Could not load modules');
-      return response.json();
+      /** @type {Promise<Array<{name: string, href: string}>>} */
+      const modules = await response.json();
+      return modules;
     }).then(modules => {
       if (!modules.length) document.getElementById('message').textContent = 'Немає доступних модулів.';
       for (const module of modules) {

@@ -58,6 +58,10 @@ Promise.all(modules.map((module) => module.initialize?.())).then(() => {
 });
 
 let stopping = false;
+/**
+ * Stop accepting requests, close active HTTP connections, and clean up modules.
+ * @returns {Promise<void>}
+ */
 async function shutdown() {
     if (stopping) return;
     stopping = true;

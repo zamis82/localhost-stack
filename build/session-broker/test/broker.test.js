@@ -38,9 +38,25 @@ test('serves assets but rejects paths and symlinks outside the module', async (t
     await fs.writeFile(path.join(dir, 'index.html'), 'hello');
     await fs.writeFile(path.join(root, 'secret'), 'private');
     await fs.symlink(path.join(root, 'secret'), path.join(dir, 'link'));
+    /**
+     * Serve a test path into an in-memory response.
+     * @param {string} filename - Path relative to the test static directory.
+     * @returns {Promise<object>} Captured response.
+     */
     async function request(filename) {
         const response = {
+            /**
+             * Capture response headers.
+             * @param {number} status - HTTP status.
+             * @param {object} headers - HTTP headers.
+             * @returns {void}
+             */
             writeHead(status, headers) { this.status = status; this.headers = headers; },
+            /**
+             * Capture the response body.
+             * @param {Buffer|undefined} body - Response content.
+             * @returns {void}
+             */
             end(body) { this.body = body; },
         };
         await serveFile({ method: 'GET' }, response, dir, filename);
@@ -68,7 +84,9 @@ test('rejects line breaks in PAM passwords before starting a login', async () =>
         'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)),
     };
     const response = {
+        /** @param {number} status - Captured HTTP status. */
         writeHead(status) { this.status = status; },
+        /** Complete the mock response. */
         end() {},
     };
     assert.equal(await novnc.handleRequest(request, response, new URL('/auth', 'http://localhost:6901')), true);
@@ -82,10 +100,21 @@ test('routes authorized noVNC upgrades to its proxy', async (t) => {
     t.after(() => { session.validToken = original; });
     session.validToken = async () => true;
     const routed = [];
-    const socket = { end(message) { this.message = message; } };
+    const socket = {
+        /** @param {string} message - Captured socket response. */
+        end(message) { this.message = message; },
+    };
     const request = { headers: { origin: 'http://localhost:6901', host: 'localhost:6901' } };
     const helpers = {
         sameOrigin,
+        /**
+         * Record the selected proxy port.
+         * @param {object} _request - Mock request.
+         * @param {object} _socket - Mock socket.
+         * @param {Buffer} _head - Upgrade head.
+         * @param {number} port - Upstream port.
+         * @returns {void}
+         */
         proxyUpgrade(_request, _socket, _head, port) { routed.push(port); },
     };
     assert.equal(await novnc.handleUpgrade(request, socket, Buffer.alloc(0),
@@ -99,21 +128,36 @@ test('handles IronRDP upgrades directly and restricts the destination', async ()
     let forwarded;
     let destination = '127.0.0.1:3389';
     const proxy = {
+        /** @returns {{destination: string}} Current mock RDCleanPath destination. */
         parseRDCleanPathRequest() { return { destination }; },
-        handleConnection(client) { client.on('message', (data) => { forwarded = data.toString(); }); },
+        /** @param {EventEmitter} client - Mock WebSocket client. */
+        handleConnection(client) { client.on('message', /** @param {Buffer} data - Forwarded request. */ (data) => { forwarded = data.toString(); }); },
     };
     class FakeServer {
+        /** @param {object} options - WebSocket server configuration. */
         constructor(options) {
             assert.deepEqual(options, { noServer: true, maxPayload: 1048576 });
         }
+        /**
+         * Invoke the upgrade callback with a mock WebSocket client.
+         * @param {object} _request - Mock upgrade request.
+         * @param {object} _socket - Mock connection.
+         * @param {Buffer} _head - Upgrade head.
+         * @param {(client: EventEmitter) => void} callback - Upgrade completion callback.
+         * @returns {void}
+         */
         handleUpgrade(_request, _socket, _head, callback) {
             activeClient = new EventEmitter();
-            activeClient.close = (code, reason) => { activeClient.closed = { code, reason }; };
+            activeClient.close = /**
+             * @param {number} code - Close status.
+             * @param {string} reason - Close reason.
+             */ (code, reason) => { activeClient.closed = { code, reason }; };
             callback(activeClient);
         }
     }
     const filename = path.join(__dirname, '../proxy/ironrdp/index.js');
     const source = fsSync.readFileSync(filename, 'utf8');
+    /** @type {(require: (name: string) => object, module: { exports: any }, exports: any) => void} */
     const compiled = vm.runInThisContext(`(function (require, module, exports) { ${source}\n})`, { filename });
     const fakeModule = { exports: {} };
     compiled((name) => {
@@ -126,7 +170,9 @@ test('handles IronRDP upgrades directly and restricts the destination', async ()
     const url = new URL('/rdp/ws', 'http://localhost:6901');
     const request = { url: '/rdp/ws', headers: { origin: 'http://localhost:6901', host: 'localhost:6901' } };
     const socket = {
+        /** @param {string} message - Captured HTTP response. */
         end(message) { this.message = message; },
+        /** Mark the mock socket as destroyed. */
         destroy() { this.destroyed = true; },
     };
     const helpers = { sameOrigin };

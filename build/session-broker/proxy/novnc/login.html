@@ -31,9 +31,11 @@
   <script>
     const username = document.getElementById('username');
     const message = document.getElementById('message');
-    fetch('/users').then(response => {
+    fetch('/users').then(async response => {
       if (!response.ok) throw new Error('Could not load users');
-      return response.json();
+        /** @type {string[]} */
+      const users = await response.json();
+      return users;
     }).then(users => {
       for (const user of users) {
         const option = document.createElement('option');
@@ -43,7 +45,11 @@
       }
     }).catch(() => { message.textContent = 'Не вдалося завантажити список користувачів.'; });
 
-    document.getElementById('login').addEventListener('submit', async event => {
+    document.getElementById('login').addEventListener('submit', /**
+     * Authenticate the selected user and open their noVNC session.
+     * @param {SubmitEvent} event - Login form submission.
+     * @returns {Promise<void>}
+     */ async event => {
       event.preventDefault();
       const button = document.getElementById('submit');
       button.disabled = true;

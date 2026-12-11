@@ -8,6 +8,13 @@ const websocket = new WebSocket.Server({ noServer: true, maxPayload: 1048576 });
 module.exports = {
     name: 'IronRDP',
     href: '/rdp/',
+    /**
+     * Serve IronRDP assets and reject ordinary HTTP requests to its WebSocket endpoint.
+     * @param {import('node:http').IncomingMessage} request - Incoming request.
+     * @param {import('node:http').ServerResponse} response - Response to complete if handled.
+     * @param {URL} url - Parsed request URL.
+     * @returns {Promise<boolean>} Whether this module handled the request.
+     */
     async handleRequest(request, response, url) {
         if (url.pathname !== '/rdp' && !url.pathname.startsWith('/rdp/')) return false;
         if (url.pathname === '/rdp/ws') {
@@ -25,6 +32,16 @@ module.exports = {
         }
         return true;
     },
+    /**
+     * Handle a same-origin IronRDP WebSocket and restrict its destination to local RDP.
+     * @param {import('node:http').IncomingMessage} request - Upgrade request.
+     * @param {import('node:net').Socket} socket - Client connection.
+     * @param {Buffer} head - Bytes already read after the HTTP headers.
+     * @param {URL} url - Parsed request URL.
+     * @param {object} helpers - Broker-provided upgrade helpers.
+     * @param {typeof import('../../lib/http').sameOrigin} helpers.sameOrigin - Origin validation helper.
+     * @returns {Promise<boolean>} Whether this module handled the upgrade.
+     */
     async handleUpgrade(request, socket, head, url, { sameOrigin }) {
         if (url.pathname !== '/rdp/ws') return false;
         if (!sameOrigin(request)) {

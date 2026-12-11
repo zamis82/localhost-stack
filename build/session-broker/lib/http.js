@@ -12,6 +12,14 @@ const types = {
     '.woff': 'font/woff', '.woff2': 'font/woff2', '.map': 'application/json',
 };
 
+/**
+ * Serve a file confined to a real directory, rejecting missing files and escaping symlinks.
+ * @param {import('node:http').IncomingMessage} request - HTTP request, including its method.
+ * @param {import('node:http').ServerResponse} response - Response to complete.
+ * @param {string} directory - Root directory for allowed files.
+ * @param {string} relativePath - File path relative to the root.
+ * @returns {Promise<void>}
+ */
 async function serveFile(request, response, directory, relativePath) {
     let filename;
     try {
@@ -33,6 +41,11 @@ async function serveFile(request, response, directory, relativePath) {
     }
 }
 
+/**
+ * Check whether the HTTP(S) Origin host matches the request Host.
+ * @param {import('node:http').IncomingMessage} request - Request containing Origin and Host headers.
+ * @returns {boolean} Whether the origin is present and matches.
+ */
 function sameOrigin(request) {
     try {
         const origin = new URL(request.headers.origin);
@@ -43,6 +56,14 @@ function sameOrigin(request) {
     }
 }
 
+/**
+ * Forward an HTTP upgrade and subsequent socket traffic to a local service.
+ * @param {import('node:http').IncomingMessage} request - Original upgrade request.
+ * @param {import('node:net').Socket} socket - Client connection.
+ * @param {Buffer} head - Bytes already read after the HTTP headers.
+ * @param {number} port - Loopback upstream port.
+ * @returns {void}
+ */
 function proxyUpgrade(request, socket, head, port) {
     const upstream = net.connect({ host: '127.0.0.1', port });
     const timeout = setTimeout(() => upstream.destroy(new Error('Upstream connection timed out')), 10000);
