@@ -13,6 +13,7 @@ services:
         RUN apt install -y xrdp
         RUN apt install -y xdg-utils
         RUN apt install -y nodejs node-ws
+        RUN apt install -y swaylock xfce4-screensaver
 
         RUN <<EOFG
         set -eu
@@ -329,22 +330,24 @@ services:
         EOF
         chmod 644 /etc/profile.d/user-local-bin.sh
 
-        cat <<'EOF' > /my-program-session
-        #!/bin/sh
-        set -eu
-        /usr/bin/wlr-randr --output HEADLESS-1 --custom-mode 1280x800
-        /usr/bin/xfce4-panel &
-        panel=$$!
-        /usr/bin/xfdesktop &
-        desktop=$$!
-        trap 'kill "$$panel" "$$desktop" 2>/dev/null || true' EXIT
-        while kill -0 "$$panel" 2>/dev/null && kill -0 "$$desktop" 2>/dev/null; do
-            sleep 1
-        done
-        echo "XFCE panel or desktop exited" >&2
-        exit 1
+        mkdir -p /etc/xdg/xfce-headless/autostart
+        cat <<'EOF' > /etc/xdg/xfce-headless/autostart/xfce4-power-manager.desktop
+        [Desktop Entry]
+        Type=Application
+        Hidden=true
         EOF
-        chmod 755 /my-program-session
+        printf '\nHidden=true\n' >> /etc/xdg/autostart/light-locker.desktop
+        cat <<'EOF' > /etc/xdg/xfce-headless/autostart/xfce4-screensaver.desktop
+        [Desktop Entry]
+        Type=Application
+        Hidden=true
+        EOF
+        mkdir -p /etc/xdg/xfce-headless/xfce4/xfconf/xfce-perchannel-xml
+        sed 's|name="LockCommand" type="string" value=""|name="LockCommand" type="string" value="swaylock --daemonize --indicator-idle-visible"|' \
+          /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml \
+          > /etc/xdg/xfce-headless/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml
+        grep -Fq 'name="LockCommand" type="string" value="swaylock --daemonize --indicator-idle-visible"' \
+          /etc/xdg/xfce-headless/xfce4/xfconf/xfce-perchannel-xml/xfce4-session.xml
 
         sed -i 's/^session\s*required\s*pam_loginuid.so/# session required pam_loginuid.so/g' /etc/pam.d/xrdp-sesman
         cat <<'EOF' > /etc/skel/.xsession
@@ -564,24 +567,30 @@ services:
             runtime_dir, environment = session_environment(account)
             started = []
             try:
-                labwc = start_process(account, {
+                xfce = start_process(account, {
                     **environment,
                     "WLR_BACKENDS": "headless",
                     "WLR_HEADLESS_OUTPUTS": "1",
                     "WLR_LIBINPUT_NO_DEVICES": "1",
                     "WLR_RENDERER": "pixman",
-                }, ["/usr/bin/dbus-run-session", "/usr/bin/labwc", "--session", "/my-program-session"])
-                started.append(labwc)
+                    "XDG_CONFIG_DIRS": "/etc/xdg/xfce-headless:/etc/xdg",
+                }, ["/usr/bin/dbus-run-session", "/usr/bin/startxfce4", "--wayland"])
+                started.append(xfce)
                 def find_wayland_socket():
                     for entry in os.listdir(runtime_dir):
                         path = os.path.join(runtime_dir, entry)
                         if entry.startswith("wayland-") and stat.S_ISSOCK(os.stat(path).st_mode):
                             return path
                     return None
-                wayland_socket = wait_until_ready(labwc, find_wayland_socket, "labwc")
+                wayland_socket = wait_until_ready(xfce, find_wayland_socket, "XFCE Wayland session")
 
                 port = reserve_port()
                 wayvnc_env = {**environment, "WAYLAND_DISPLAY": wayland_socket}
+                subprocess.run(
+                    ["/usr/sbin/gosu", account.pw_name, "/usr/bin/wlr-randr",
+                     "--output", "HEADLESS-1", "--custom-mode", "1280x800"],
+                    env=wayvnc_env, cwd=account.pw_dir, check=True, timeout=20,
+                )
                 wayvnc = start_process(account, wayvnc_env,
                                        ["/usr/bin/wayvnc", "127.0.0.1", str(port)])
                 started.append(wayvnc)
