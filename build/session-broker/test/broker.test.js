@@ -9,8 +9,8 @@ const path = require('node:path');
 const { Readable } = require('node:stream');
 const test = require('node:test');
 const vm = require('node:vm');
-const { loadModules } = require('../lib/modules');
-const { serveFile, sameOrigin } = require('../lib/http');
+const { loadModules } = require('../modules');
+const { serveFile, sameOrigin } = require('../http');
 
 test('discovers only present modules and rejects invalid modules', async (t) => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'broker-modules-'));
@@ -93,32 +93,26 @@ test('rejects line breaks in PAM passwords before starting a login', async () =>
     assert.equal(response.status, 400);
 });
 
-test('routes authorized noVNC upgrades to its proxy', async (t) => {
-    const novnc = require('../proxy/novnc');
-    const session = require('../proxy/novnc/session');
-    const original = session.validToken;
-    t.after(() => { session.validToken = original; });
-    session.validToken = async () => true;
+test('routes authorized noVNC upgrades to its proxy', async () => {
     const routed = [];
+    const filename = path.join(__dirname, '../proxy/novnc/index.js');
+    const source = fsSync.readFileSync(filename, 'utf8');
+    const compiled = vm.runInThisContext(`(function (require, module, exports) { ${source}\n})`, { filename });
+    const fakeModule = { exports: {} };
+    compiled((name) => {
+        if (name === 'node:path') return path;
+        if (name === './session') return { validToken: async () => true };
+        if (name === '../../lib/http') return { serveFile, sameOrigin, proxyUpgrade: (_request, _socket, _head, port) => routed.push(port) };
+        throw new Error(`Unexpected dependency: ${name}`);
+    }, fakeModule, fakeModule.exports);
+    const novnc = fakeModule.exports;
     const socket = {
         /** @param {string} message - Captured socket response. */
         end(message) { this.message = message; },
     };
     const request = { headers: { origin: 'http://localhost:6901', host: 'localhost:6901' } };
-    const helpers = {
-        sameOrigin,
-        /**
-         * Record the selected proxy port.
-         * @param {object} _request - Mock request.
-         * @param {object} _socket - Mock socket.
-         * @param {Buffer} _head - Upgrade head.
-         * @param {number} port - Upstream port.
-         * @returns {void}
-         */
-        proxyUpgrade(_request, _socket, _head, port) { routed.push(port); },
-    };
     assert.equal(await novnc.handleUpgrade(request, socket, Buffer.alloc(0),
-        new URL('/websockify', 'http://localhost:6901'), helpers), true);
+        new URL('/websockify', 'http://localhost:6901')), true);
     assert.deepEqual(routed, [6902]);
     assert.equal(new URL('../websockify', 'http://localhost:6901/novnc/vnc.html').pathname, '/websockify');
 });
@@ -161,7 +155,7 @@ test('handles IronRDP upgrades directly and restricts the destination', async ()
     const compiled = vm.runInThisContext(`(function (require, module, exports) { ${source}\n})`, { filename });
     const fakeModule = { exports: {} };
     compiled((name) => {
-        if (name === '../../lib/http') return { serveFile };
+        if (name === '../../lib/http') return { serveFile, sameOrigin };
         if (name === 'ws') return { Server: FakeServer };
         if (name === '/opt/ironrdp/example/lib/rdp-proxy.js') return proxy;
         throw new Error(`Unexpected dependency: ${name}`);
@@ -175,25 +169,24 @@ test('handles IronRDP upgrades directly and restricts the destination', async ()
         /** Mark the mock socket as destroyed. */
         destroy() { this.destroyed = true; },
     };
-    const helpers = { sameOrigin };
     request.headers.origin = 'http://other.example';
-    await ironrdp.handleUpgrade(request, socket, Buffer.alloc(0), url, helpers);
+    await ironrdp.handleUpgrade(request, socket, Buffer.alloc(0), url);
     assert.match(socket.message, /^HTTP\/1\.1 403/);
     assert.equal(activeClient, undefined);
     request.headers.origin = 'http://localhost:6901';
     request.url = '/rdp/ws?unexpected=1';
-    await ironrdp.handleUpgrade(request, socket, Buffer.alloc(0), url, helpers);
+    await ironrdp.handleUpgrade(request, socket, Buffer.alloc(0), url);
     assert.equal(socket.destroyed, true);
     request.url = '/rdp/ws';
-    await ironrdp.handleUpgrade(request, socket, Buffer.alloc(0), url, helpers);
+    await ironrdp.handleUpgrade(request, socket, Buffer.alloc(0), url);
     activeClient.emit('message', Buffer.from('request'), true);
     assert.equal(forwarded, 'request');
     destination = 'example.com:3389';
-    await ironrdp.handleUpgrade(request, socket, Buffer.alloc(0), url, helpers);
+    await ironrdp.handleUpgrade(request, socket, Buffer.alloc(0), url);
     activeClient.emit('message', Buffer.from('request'), true);
     assert.deepEqual(activeClient.closed, { code: 1008, reason: 'Invalid destination' });
     destination = '127.0.0.1:3389';
-    await ironrdp.handleUpgrade(request, socket, Buffer.alloc(0), url, helpers);
+    await ironrdp.handleUpgrade(request, socket, Buffer.alloc(0), url);
     activeClient.emit('message', Buffer.from('request'), false);
     assert.deepEqual(activeClient.closed, { code: 1008, reason: 'Invalid destination' });
 });

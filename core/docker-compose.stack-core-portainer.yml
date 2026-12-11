@@ -13,7 +13,7 @@ volumes:
 services:
   portainer:
     restart: always
-    image: portainer/portainer-ce:2.45.4-alpine
+    image: portainer/portainer-ce:2.45.5-alpine
     networks:
       - my-network-public
       - my-network-proxy
@@ -21,7 +21,7 @@ services:
       - 9000
       - 9443
     ports:
-      - 9000:9000
+      - 127.0.0.1:9000:9000
     volumes:
       - shared-volumes-portainer-data:/data
       - /var/run/docker.sock:/var/run/docker.sock

@@ -13,9 +13,10 @@ services:
         RUN apt install -y xrdp
         RUN apt install -y xdg-utils
         RUN apt install -y node-ws
+        RUN apt install -y swaylock xfce4-screensaver pamtester
+
         COPY --from=node:26-bookworm-slim /usr/local/bin/node /usr/local/bin/node
         ENV NODE_PATH=/usr/share/nodejs
-        RUN apt install -y swaylock xfce4-screensaver pamtester
 
         RUN <<EOFG
         set -eu
@@ -55,6 +56,7 @@ services:
             ['`$${wsProtocol}//$${location.host}`', '`$${wsProtocol}//$${location.host}/rdp/ws`'],
         ]);
         replace('/opt/ironrdp/example/lib/rdp-proxy.js', [
+            ['servername: host,', 'servername: net.isIP(host) ? undefined : host,'],
             ['console.log(`$${logPrefix} ✓ TLS handshake completed`);',
              'tlsSocket.setTimeout(0);\n                    console.log(`$${logPrefix} ✓ TLS handshake completed`);'],
         ]);

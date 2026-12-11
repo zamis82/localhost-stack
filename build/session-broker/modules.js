@@ -4,12 +4,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 /**
- * @typedef {object} ProxyHelpers
- * @property {typeof import('./http').sameOrigin} sameOrigin - Checks the request origin.
- * @property {typeof import('./http').proxyUpgrade} proxyUpgrade - Forwards an upgrade to a local service.
- */
-
-/**
  * @callback ProxyRequestHandler
  * @param {import('node:http').IncomingMessage} request - Incoming HTTP request.
  * @param {import('node:http').ServerResponse} response - Response to complete if handled.
@@ -23,7 +17,6 @@ const path = require('node:path');
  * @param {import('node:net').Socket} socket - Client connection.
  * @param {Buffer} head - Bytes already read after the HTTP headers.
  * @param {URL} url - Parsed request URL.
- * @param {ProxyHelpers} helpers - Broker-provided upgrade helpers.
  * @returns {boolean|Promise<boolean>} Whether the module handled the upgrade.
  */
 
@@ -48,6 +41,7 @@ function loadModules(directory) {
         .filter((entry) => entry.isDirectory())
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((entry) => {
+            /** @type {ProxyModule} */
             const module = require(path.join(directory, entry.name));
             if (typeof module.name !== 'string' || typeof module.href !== 'string' ||
                 typeof module.handleRequest !== 'function' || typeof module.handleUpgrade !== 'function') {
