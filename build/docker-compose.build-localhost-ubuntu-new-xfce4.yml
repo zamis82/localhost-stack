@@ -55,6 +55,7 @@ services:
             ['`$${wsProtocol}//$${location.host}`', '`$${wsProtocol}//$${location.host}/rdp/ws`'],
         ]);
         replace('/opt/ironrdp/example/lib/rdp-proxy.js', [
+            ['servername: host,', 'servername: net.isIP(host) ? undefined : host,'],
             ['console.log(`$${logPrefix} ✓ TLS handshake completed`);',
              'tlsSocket.setTimeout(0);\n                    console.log(`$${logPrefix} ✓ TLS handshake completed`);'],
         ]);

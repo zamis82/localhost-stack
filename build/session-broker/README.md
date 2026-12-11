@@ -2,7 +2,7 @@
 
 The broker loads each directory under `proxy/` at startup. Each module exports
 `name`, `href`, `handleRequest(request, response, url)` and
-`handleUpgrade(request, socket, head, url, helpers)`. The handlers return `true`
+`handleUpgrade(request, socket, head, url)`. The handlers return `true`
 when they handled a request. Modules can also export asynchronous `initialize`
 and `close` functions. Add or remove a module directory and restart the broker
 to update the home page and routes.

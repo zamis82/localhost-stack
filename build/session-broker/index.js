@@ -2,8 +2,8 @@
 
 const http = require('node:http');
 const path = require('node:path');
-const { serveFile, sameOrigin, proxyUpgrade } = require('./lib/http');
-const { loadModules } = require('./lib/modules');
+const { serveFile, sameOrigin, proxyUpgrade } = require('./http');
+const { loadModules } = require('./modules');
 
 const root = __dirname;
 const modules = loadModules(path.join(root, 'proxy'));

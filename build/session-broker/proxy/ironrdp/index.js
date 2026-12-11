@@ -1,6 +1,6 @@
 'use strict';
 
-const { serveFile } = require('../../lib/http');
+const { serveFile, sameOrigin } = require('../../lib/http');
 const WebSocket = require('ws');
 const proxy = require('/opt/ironrdp/example/lib/rdp-proxy.js');
 const websocket = new WebSocket.Server({ noServer: true, maxPayload: 1048576 });
@@ -38,11 +38,9 @@ module.exports = {
      * @param {import('node:net').Socket} socket - Client connection.
      * @param {Buffer} head - Bytes already read after the HTTP headers.
      * @param {URL} url - Parsed request URL.
-     * @param {object} helpers - Broker-provided upgrade helpers.
-     * @param {typeof import('../../lib/http').sameOrigin} helpers.sameOrigin - Origin validation helper.
      * @returns {Promise<boolean>} Whether this module handled the upgrade.
      */
-    async handleUpgrade(request, socket, head, url, { sameOrigin }) {
+    async handleUpgrade(request, socket, head, url) {
         if (url.pathname !== '/rdp/ws') return false;
         if (!sameOrigin(request)) {
             socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');

@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const { serveFile, sameOrigin } = require('../../lib/http');
+const { serveFile, sameOrigin, proxyUpgrade } = require('../../http');
 const session = require('./session');
 
 /**
@@ -103,11 +103,9 @@ module.exports = {
      * @param {import('node:net').Socket} socket - Client connection.
      * @param {Buffer} head - Bytes already read after the HTTP headers.
      * @param {URL} url - Parsed request URL, including its token.
-     * @param {object} helpers - Broker-provided upgrade helpers.
-     * @param {typeof import('../../lib/http').proxyUpgrade} helpers.proxyUpgrade - Local WebSocket proxy.
      * @returns {Promise<boolean>} Whether this module handled the upgrade.
      */
-    async handleUpgrade(request, socket, head, url, { proxyUpgrade }) {
+    async handleUpgrade(request, socket, head, url) {
         if (url.pathname !== '/websockify') return false;
         if (!await session.validToken(url.searchParams.get('token') || '')) {
             socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
