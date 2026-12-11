@@ -19,7 +19,7 @@ services:
         RUN mkdir -p /opt/nvm
         RUN curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | NVM_DIR=/opt/nvm bash
         # RUN curl -fsSL https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o ./google-chrome.deb && apt -y install ./google-chrome.deb && rm ./google-chrome.deb
-        RUN curl -fsSL https://get.docker.com | VERSION=29.10.1 bash
+        RUN curl -fsSL https://get.docker.com | VERSION=29.10.2 bash
 
         COPY --from=localhost/dotnetsdk /usr/share/dotnet /usr/share/dotnet
         ENV DOTNET_ROOT=/usr/share/dotnet

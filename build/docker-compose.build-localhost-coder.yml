@@ -14,7 +14,7 @@ services:
 
         FROM localhost/build-localhost-base-image
 
-        RUN curl -fsSL https://get.docker.com | VERSION=29.10.1 sh
+        RUN curl -fsSL https://get.docker.com | VERSION=29.10.2 sh
         RUN mkdir -p /opt/nvm && curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | NVM_DIR=/opt/nvm bash
 
         RUN --mount=from=downloads-coder,src=/tmp,dst=/tmp/downloads-coder apt -y install /tmp/downloads-coder/code-server.deb
