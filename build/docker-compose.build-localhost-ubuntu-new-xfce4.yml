@@ -12,8 +12,10 @@ services:
         RUN apt install -y xfce4-goodies
         RUN apt install -y xrdp
         RUN apt install -y xdg-utils
-        RUN apt install -y nodejs node-ws
-        RUN apt install -y swaylock xfce4-screensaver
+        RUN apt install -y node-ws
+        COPY --from=node:26-bookworm-slim /usr/local/bin/node /usr/local/bin/node
+        ENV NODE_PATH=/usr/share/nodejs
+        RUN apt install -y swaylock xfce4-screensaver pamtester
 
         RUN <<EOFG
         set -eu
@@ -30,72 +32,34 @@ services:
         cp /opt/ironrdp/example/lib/logger.js /opt/ironrdp/example/lib/input.js /opt/ironrdp/example/lib/clipboard.js /opt/ironrdp/example/lib/file-transfer.js /opt/ironrdp/example/lib/session.js /opt/ironrdp-web/lib/
         rm /tmp/ironrdp-source.tar.gz /tmp/ironrdp-wasm.tgz
 
-        python3 - <<'PY'
-        from pathlib import Path
-
-        def replace(path, changes):
-            text = path.read_text()
-            for old, new in changes:
-                if text.count(old) != 1:
-                    raise SystemExit(f"Unexpected IronRDP source in {path}: {old!r}")
-                text = text.replace(old, new)
-            path.write_text(text)
-
-        replace(Path("/opt/ironrdp-web/index.html"), [
-            ('id="host" placeholder="Host" value="192.168.2.31:3389"',
-             'id="host" value="127.0.0.1:3389" readonly'),
-            ('id="username" placeholder="Username" value="zxd"', 'id="username" placeholder="Username" autocomplete="username"'),
-            ('id="password" placeholder="Password" value="zxd"', 'id="password" placeholder="Password" autocomplete="current-password"'),
-            ("from '../pkg/rdp_client.js'", "from './pkg/rdp_client.js'"),
-        ])
-        replace(Path("/opt/ironrdp-web/lib/session.js"), [
-            ("hostInput.value || '192.168.2.31:3389'", "'127.0.0.1:3389'"),
-            ("usernameInput.value || 'zxd'", "usernameInput.value"),
-            ("passwordInput.value || 'zxd'", "passwordInput.value"),
-            ("`$${wsProtocol}//$${location.host}`", "`$${wsProtocol}//$${location.host}/rdp/ws`"),
-        ])
-        replace(Path("/opt/ironrdp/example/lib/rdp-proxy.js"), [
-            ("console.log(`$${logPrefix} ✓ TLS handshake completed`);",
-             "tlsSocket.setTimeout(0);\n                    console.log(`$${logPrefix} ✓ TLS handshake completed`);"),
-        ])
-        PY
-
-        cat <<'EOF' > /usr/local/bin/ironrdp-proxy.js
-        'use strict';
-        const http = require('http');
-        const WebSocket = require('ws');
-        const proxy = require('/opt/ironrdp/example/lib/rdp-proxy.js');
-
-        const server = http.createServer((_request, response) => {
-            response.writeHead(404);
-            response.end();
-        });
-        const websocket = new WebSocket.Server({ noServer: true, maxPayload: 1048576 });
-        server.on('upgrade', (request, socket, head) => {
-            if (request.url !== '/rdp/ws') {
-                socket.destroy();
-                return;
+        node <<'NODE'
+        const fs = require('node:fs');
+        function replace(path, changes) {
+            let text = fs.readFileSync(path, 'utf8');
+            for (const [oldValue, newValue] of changes) {
+                if (text.split(oldValue).length !== 2) throw new Error(`Unexpected IronRDP source in $${path}: $${oldValue}`);
+                text = text.replace(oldValue, () => newValue);
             }
-            websocket.handleUpgrade(request, socket, head, (client) => {
-                client.once('message', (data, binary) => {
-                    try {
-                        const parsed = proxy.parseRDCleanPathRequest(data);
-                        if (!binary || parsed.destination !== '127.0.0.1:3389') {
-                            client.close(1008, 'Invalid destination');
-                            return;
-                        }
-                        proxy.handleConnection(client);
-                        client.emit('message', data, binary);
-                    } catch (error) {
-                        console.error('Invalid RDCleanPath request:', error.message);
-                        client.close(1008, 'Invalid request');
-                    }
-                });
-                client.on('error', (error) => console.error('IronRDP WebSocket error:', error.message));
-            });
-        });
-        server.listen(6903, '127.0.0.1', () => console.log('IronRDP proxy listening on 127.0.0.1:6903'));
-        EOF
+            fs.writeFileSync(path, text);
+        }
+        replace('/opt/ironrdp-web/index.html', [
+            ['id="host" placeholder="Host" value="192.168.2.31:3389"', 'id="host" value="127.0.0.1:3389" readonly'],
+            ['id="username" placeholder="Username" value="zxd"', 'id="username" placeholder="Username" autocomplete="username"'],
+            ['id="password" placeholder="Password" value="zxd"', 'id="password" placeholder="Password" autocomplete="current-password"'],
+            ["from '../pkg/rdp_client.js'", "from './pkg/rdp_client.js'"],
+        ]);
+        replace('/opt/ironrdp-web/lib/session.js', [
+            ["hostInput.value || '192.168.2.31:3389'", "'127.0.0.1:3389'"],
+            ["usernameInput.value || 'zxd'", 'usernameInput.value'],
+            ["passwordInput.value || 'zxd'", 'passwordInput.value'],
+            ['`$${wsProtocol}//$${location.host}`', '`$${wsProtocol}//$${location.host}/rdp/ws`'],
+        ]);
+        replace('/opt/ironrdp/example/lib/rdp-proxy.js', [
+            ['console.log(`$${logPrefix} ✓ TLS handshake completed`);',
+             'tlsSocket.setTimeout(0);\n                    console.log(`$${logPrefix} ✓ TLS handshake completed`);'],
+        ]);
+        NODE
+
         EOFG
 
         RUN <<EOFG
@@ -116,7 +80,6 @@ services:
         rm /tmp/websockify.zip
         mv "$${OPT_PATH}/websockify-$${WEBSOCKIFY_VERSION}" "$${OPT_PATH}/noVNC/utils/websockify"
         ln -sfn "$${OPT_PATH}/noVNC/vnc.html" "$${OPT_PATH}/noVNC/index.html"
-        mv /opt/ironrdp-web /opt/noVNC/rdp
 
         cat <<'EOF' > /opt/noVNC/app/clipboard-sync.js
         export function setupClipboardSync(UI) {
@@ -278,21 +241,19 @@ services:
         }
         EOF
 
-        python3 - <<'PY'
-        from pathlib import Path
-
-        page = Path("/opt/noVNC/vnc.html")
-        html = page.read_text()
-        marker = '        UI.start({ settings: { defaults: defaults,'
-        if html.count(marker) != 1:
-            raise SystemExit("Unexpected noVNC startup script")
-        html = html.replace(marker, '        setupClipboardSync(UI);\n' + marker)
-        marker = '        import UI from "./app/ui.js";'
-        if html.count(marker) != 1:
-            raise SystemExit("Unexpected noVNC UI import")
-        html = html.replace(marker, marker + '\n        import { setupClipboardSync } from "./app/clipboard-sync.js";')
-        page.write_text(html)
-        PY
+        node <<'NODE'
+        const fs = require('node:fs');
+        const page = '/opt/noVNC/vnc.html';
+        let html = fs.readFileSync(page, 'utf8');
+        for (const [marker, replacement] of [
+            ['        UI.start({ settings: { defaults: defaults,', '        setupClipboardSync(UI);\n        UI.start({ settings: { defaults: defaults,'],
+            ['        import UI from "./app/ui.js";', '        import UI from "./app/ui.js";\n        import { setupClipboardSync } from "./app/clipboard-sync.js";'],
+        ]) {
+            if (html.split(marker).length !== 2) throw new Error('Unexpected noVNC source: ' + marker);
+            html = html.replace(marker, () => replacement);
+        }
+        fs.writeFileSync(page, html);
+        NODE
         EOFG
 
         ENV XDG_SESSION_TYPE=wayland
@@ -362,459 +323,14 @@ services:
 
         EOFG
 
-        RUN <<EOFG
-        mkdir -p /usr/local/share /usr/local/bin
-        cat <<'EOF' > /usr/local/share/session-login.html
-        <!doctype html>
-        <html lang="uk">
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>Вхід до Wayland-сесії</title>
-          <style>
-            body { background:#151922; color:#f4f5f7; font:16px sans-serif; margin:0; min-height:100vh; display:grid; place-items:center }
-            main { box-sizing:border-box; width:min(92vw,390px); padding:30px; border-radius:12px; background:#242a36 }
-            h1 { font-size:1.35rem; margin:0 0 24px }
-            label { display:block; margin:16px 0 6px }
-            input,select,button { box-sizing:border-box; width:100%; padding:11px; border-radius:6px; border:1px solid #697386; font:inherit }
-            button { margin-top:22px; background:#3977d5; border:0; color:white; cursor:pointer }
-            #message { min-height:1.3em; color:#ffb4a9 }
-          </style>
-        </head>
-        <body>
-          <main>
-            <h1>Увійти до графічної сесії</h1>
-            <form id="login">
-              <label for="username">Користувач</label>
-              <select id="username" autocomplete="username" required></select>
-              <label for="password">Пароль</label>
-              <input id="password" type="password" autocomplete="current-password" required>
-              <button id="submit" type="submit">Увійти</button>
-              <p id="message" role="status"></p>
-            </form>
-            <p><a href="/rdp/">Увійти через RDP</a></p>
-          </main>
-          <script>
-            const username = document.getElementById('username');
-            const message = document.getElementById('message');
-            fetch('/users').then(response => response.json()).then(users => {
-              for (const user of users) {
-                const option = document.createElement('option');
-                option.value = user;
-                option.textContent = user;
-                username.append(option);
-              }
-            }).catch(() => { message.textContent = 'Не вдалося завантажити список користувачів.'; });
-
-            document.getElementById('login').addEventListener('submit', async event => {
-              event.preventDefault();
-              const button = document.getElementById('submit');
-              button.disabled = true;
-              message.textContent = '';
-              try {
-                const response = await fetch('/auth', {
-                  method: 'POST',
-                  headers: {'Content-Type': 'application/json'},
-                  body: JSON.stringify({
-                    username: username.value,
-                    password: document.getElementById('password').value
-                  })
-                });
-                if (!response.ok) throw new Error('Невірний користувач або пароль.');
-                const result = await response.json();
-                const settings = new URLSearchParams({
-                  autoconnect: 'true',
-                  resize: 'remote',
-                  path: 'websockify?token=' + result.token
-                });
-                location.replace('/vnc.html#' + settings.toString());
-              } catch (error) {
-                message.textContent = error.message || 'Не вдалося увійти.';
-                button.disabled = false;
-              }
-            });
-          </script>
-        </body>
-        </html>
-        EOF
-
-        cat <<'PY' > /usr/local/bin/session-broker
-        #!/usr/bin/python3
-        import http.server
-        import json
-        import logging
-        import os
-        import pwd
-        import secrets
-        import select
-        import signal
-        import socket
-        import stat
-        import subprocess
-        import threading
-        import time
-        from urllib.parse import parse_qs, urlsplit
-
-        import PAM
-
-        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-        logger = logging.getLogger("session-broker")
-        TOKEN_FILE = "/run/websockify/tokens"
-        TOKEN_TTL = 43200
-        sessions = {}
-        tokens = {}
-        auth_failures = {}
-        state_lock = threading.RLock()
-
-        def eligible_user(name):
-            try:
-                account = pwd.getpwnam(name)
-            except KeyError:
-                return None
-            if account.pw_uid < 1000 or account.pw_shell in ("/usr/sbin/nologin", "/sbin/nologin", "/bin/false"):
-                return None
-            return account
-
-        def list_users():
-            return sorted(account.pw_name for account in pwd.getpwall()
-                          if account.pw_uid >= 1000
-                          and account.pw_shell not in ("/usr/sbin/nologin", "/sbin/nologin", "/bin/false"))
-
-        def authenticate(username, password):
-            def conversation(handle, queries, data):
-                responses = []
-                for prompt, style in queries:
-                    if style == PAM.PAM_PROMPT_ECHO_OFF:
-                        response = password
-                    elif style == PAM.PAM_PROMPT_ECHO_ON:
-                        response = username
-                    else:
-                        response = ""
-                    responses.append((response, 0))
-                return responses
-
-            handle = PAM.pam()
-            handle.start("login", username, conversation)
-            handle.authenticate()
-            handle.acct_mgmt()
-
-        def session_environment(account):
-            runtime_dir = "/run/user/" + str(account.pw_uid)
-            os.makedirs(runtime_dir, mode=0o700, exist_ok=True)
-            os.chown(runtime_dir, account.pw_uid, account.pw_gid)
-            os.chmod(runtime_dir, 0o700)
-            return runtime_dir, {
-                "HOME": account.pw_dir,
-                "USER": account.pw_name,
-                "LOGNAME": account.pw_name,
-                "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-                "LANG": "C.UTF-8",
-                "XDG_RUNTIME_DIR": runtime_dir,
-                "XDG_SESSION_TYPE": "wayland",
-            }
-
-        def start_process(account, environment, command, **kwargs):
-            return subprocess.Popen(
-                ["/usr/sbin/gosu", account.pw_name, *command],
-                env=environment,
-                cwd=account.pw_dir,
-                stdin=subprocess.DEVNULL,
-                start_new_session=True,
-                **kwargs
-            )
-
-        def wait_until_ready(process, ready, description, timeout=20):
-            deadline = time.monotonic() + timeout
-            while time.monotonic() < deadline:
-                if process.poll() is not None:
-                    raise RuntimeError(description + " exited before becoming ready")
-                result = ready()
-                if result:
-                    return result
-                time.sleep(0.1)
-            raise RuntimeError("Timed out waiting for " + description)
-
-        def reserve_port():
-            with socket.socket() as sock:
-                sock.bind(("127.0.0.1", 0))
-                return sock.getsockname()[1]
-
-        def stop_session(session):
-            for process in reversed(session["processes"]):
-                if process.poll() is None:
-                    try:
-                        os.killpg(process.pid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
-            for process in reversed(session["processes"]):
-                try:
-                    process.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    process.wait()
-
-        def get_session(username, account):
-            existing = sessions.get(username)
-            if existing and all(process.poll() is None for process in existing["processes"]):
-                return existing
-            if existing:
-                stop_session(existing)
-                sessions.pop(username, None)
-
-            runtime_dir, environment = session_environment(account)
-            started = []
-            try:
-                xfce = start_process(account, {
-                    **environment,
-                    "WLR_BACKENDS": "headless",
-                    "WLR_HEADLESS_OUTPUTS": "1",
-                    "WLR_LIBINPUT_NO_DEVICES": "1",
-                    "WLR_RENDERER": "pixman",
-                    "XDG_CONFIG_DIRS": "/etc/xdg/xfce-headless:/etc/xdg",
-                }, ["/usr/bin/dbus-run-session", "/usr/bin/startxfce4", "--wayland"])
-                started.append(xfce)
-                def find_wayland_socket():
-                    for entry in os.listdir(runtime_dir):
-                        path = os.path.join(runtime_dir, entry)
-                        if entry.startswith("wayland-") and stat.S_ISSOCK(os.stat(path).st_mode):
-                            return path
-                    return None
-                wayland_socket = wait_until_ready(xfce, find_wayland_socket, "XFCE Wayland session")
-
-                port = reserve_port()
-                wayvnc_env = {**environment, "WAYLAND_DISPLAY": wayland_socket}
-                subprocess.run(
-                    ["/usr/sbin/gosu", account.pw_name, "/usr/bin/wlr-randr",
-                     "--output", "HEADLESS-1", "--custom-mode", "1280x800"],
-                    env=wayvnc_env, cwd=account.pw_dir, check=True, timeout=20,
-                )
-                wayvnc = start_process(account, wayvnc_env,
-                                       ["/usr/bin/wayvnc", "127.0.0.1", str(port)])
-                started.append(wayvnc)
-                wait_until_ready(
-                    wayvnc,
-                    lambda: can_connect(port),
-                    "WayVNC",
-                )
-
-                session = {"processes": started, "port": port, "username": username}
-                sessions[username] = session
-                logger.info("Started Wayland session for %s (uid=%d)", username, account.pw_uid)
-                return session
-            except Exception:
-                stop_session({"processes": started})
-                raise
-
-        def can_connect(port):
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
-                    return True
-            except OSError:
-                return False
-
-        def write_token_file():
-            os.makedirs(os.path.dirname(TOKEN_FILE), mode=0o700, exist_ok=True)
-            temporary = TOKEN_FILE + ".tmp"
-            with open(temporary, "w", encoding="ascii") as output:
-                for token, (username, expires) in tokens.items():
-                    if expires > time.time() and username in sessions:
-                        output.write(token + ": 127.0.0.1:" + str(sessions[username]["port"]) + "\n")
-            os.chmod(temporary, 0o600)
-            os.replace(temporary, TOKEN_FILE)
-
-        def prune_tokens():
-            expired = [token for token, (_, expires) in tokens.items() if expires <= time.time()]
-            for token in expired:
-                tokens.pop(token, None)
-            if expired:
-                write_token_file()
-
-        def clean_up():
-            with state_lock:
-                for session in list(sessions.values()):
-                    stop_session(session)
-                sessions.clear()
-                tokens.clear()
-                write_token_file()
-
-        class BrokerHandler(http.server.SimpleHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def __init__(self, *args, **kwargs):
-                super().__init__(*args, directory="/opt/noVNC", **kwargs)
-
-            def log_message(self, _format, *_args):
-                return
-
-            def end_headers(self):
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("X-Content-Type-Options", "nosniff")
-                super().end_headers()
-
-            def send_json(self, status, payload):
-                body = json.dumps(payload).encode("utf-8")
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def do_GET(self):
-                path = urlsplit(self.path).path
-                if path in ("/", "/index.html"):
-                    self.path = "/session-login.html"
-                    self.directory = "/usr/local/share"
-                    super().do_GET()
-                elif path == "/users":
-                    self.send_json(200, list_users())
-                elif path == "/websockify":
-                    self.proxy_websocket()
-                elif path == "/rdp/ws":
-                    origin = urlsplit(self.headers.get("Origin", ""))
-                    if not origin.netloc or origin.netloc.lower() != self.headers.get("Host", "").lower():
-                        self.send_error(403)
-                        return
-                    if self.headers.get("Upgrade", "").lower() != "websocket":
-                        self.send_error(400)
-                        return
-                    self.proxy_websocket(6903)
-                else:
-                    super().do_GET()
-
-            def do_POST(self):
-                if urlsplit(self.path).path != "/auth":
-                    self.send_error(404)
-                    return
-                origin = urlsplit(self.headers.get("Origin", ""))
-                host = self.headers.get("Host", "").lower()
-                if not origin.netloc or origin.netloc.lower() != host:
-                    self.send_error(403)
-                    return
-                if self.headers.get_content_type() != "application/json":
-                    self.send_error(415)
-                    return
-                try:
-                    length = int(self.headers.get("Content-Length", "0"))
-                    if length <= 0 or length > 8192:
-                        self.send_error(413)
-                        return
-                    payload = json.loads(self.rfile.read(length))
-                    username = payload.get("username")
-                    password = payload.get("password")
-                    if not isinstance(username, str) or not isinstance(password, str) or len(password) > 1024:
-                        self.send_error(400)
-                        return
-                except (ValueError, json.JSONDecodeError):
-                    self.send_error(400)
-                    return
-
-                now = time.monotonic()
-                with state_lock:
-                    failures, blocked_until = auth_failures.get(username, (0, 0))
-                if blocked_until > now:
-                    self.send_json(429, {"error": "Too many failed sign-in attempts"})
-                    return
-
-                account = eligible_user(username)
-                try:
-                    if account is None:
-                        raise PAM.error("Authentication failure", PAM.PAM_AUTH_ERR)
-                    authenticate(username, password)
-                except PAM.error:
-                    failures += 1
-                    delay = min(30, 2 ** max(0, failures - 3)) if failures >= 3 else 0
-                    with state_lock:
-                        auth_failures[username] = (failures, now + delay)
-                    if delay:
-                        time.sleep(delay)
-                    self.send_json(401, {"error": "Invalid username or password"})
-                    return
-                finally:
-                    password = None
-
-                with state_lock:
-                    auth_failures.pop(username, None)
-                try:
-                    with state_lock:
-                        prune_tokens()
-                        get_session(username, account)
-                        token = secrets.token_urlsafe(32)
-                        tokens[token] = (username, time.time() + TOKEN_TTL)
-                        write_token_file()
-                    self.send_json(200, {"token": token})
-                except Exception:
-                    logger.exception("Could not start Wayland session for %s", username)
-                    self.send_json(503, {"error": "Could not start the desktop session"})
-
-            def proxy_websocket(self, port=6902):
-                if port == 6902:
-                    query = parse_qs(urlsplit(self.path).query)
-                    token = query.get("token", [""])[0]
-                    with state_lock:
-                        prune_tokens()
-                        valid = token in tokens and tokens[token][1] > time.time()
-                    if not valid or self.headers.get("Upgrade", "").lower() != "websocket":
-                        self.send_error(403)
-                        return
-
-                try:
-                    upstream = socket.create_connection(("127.0.0.1", port), timeout=10)
-                except OSError:
-                    self.send_error(502)
-                    return
-
-                with upstream:
-                    upstream.settimeout(None)
-                    request = self.requestline + "\r\n"
-                    for key, value in self.headers.items():
-                        request += key + ": " + value + "\r\n"
-                    upstream.sendall((request + "\r\n").encode("iso-8859-1"))
-                    self.connection.settimeout(None)
-                    while True:
-                        readable, _, exceptional = select.select([self.connection, upstream], [], [self.connection, upstream])
-                        if exceptional:
-                            return
-                        for source in readable:
-                            data = source.recv(65536)
-                            if not data:
-                                return
-                            target = upstream if source is self.connection else self.connection
-                            target.sendall(data)
-
-        def main():
-            os.makedirs("/run/websockify", mode=0o700, exist_ok=True)
-            if not os.path.exists(TOKEN_FILE):
-                open(TOKEN_FILE, "a", encoding="ascii").close()
-            os.chmod(TOKEN_FILE, 0o600)
-            server = http.server.ThreadingHTTPServer(("0.0.0.0", 6901), BrokerHandler)
-            server.daemon_threads = True
-            logger.info("Session broker listening on port 6901")
-            def request_shutdown(_signal, _frame):
-                threading.Thread(target=server.shutdown, daemon=True).start()
-            signal.signal(signal.SIGTERM, request_shutdown)
-            signal.signal(signal.SIGINT, request_shutdown)
-            try:
-                server.serve_forever()
-            finally:
-                server.server_close()
-                clean_up()
-
-        if __name__ == "__main__":
-            main()
-        PY
-        chmod 755 /usr/local/bin/session-broker
-        EOFG
+        COPY session-broker/ /opt/session-broker/
 
         RUN <<EOFG
         s6-add longrun dbus 'mkdir -p /run/dbus && exec dbus-daemon --system --nofork'
         s6-add longrun websockify 'mkdir -p /run/websockify && touch /run/websockify/tokens && chmod 0700 /run/websockify && exec /opt/noVNC/utils/websockify/run --token-plugin TokenFile --token-source /run/websockify/tokens 127.0.0.1:6902'
-        s6-add longrun session-broker 'exec /usr/local/bin/session-broker'
+        s6-add longrun session-broker 'exec node /opt/session-broker/index.js'
         s6-add longrun xrdp-sesman 'exec xrdp-sesman -n'
         s6-add longrun xrdp 'exec xrdp --nodaemon'
-        s6-add longrun ironrdp-proxy 'exec node /usr/local/bin/ironrdp-proxy.js'
         EOFG
 
         USER root

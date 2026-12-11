@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Графічні сесії</title>
+  <style>
+    body { background:#151922; color:#f4f5f7; font:16px sans-serif; margin:0; min-height:100vh; display:grid; place-items:center }
+    main { box-sizing:border-box; width:min(92vw,390px); padding:30px; border-radius:12px; background:#242a36 }
+    a { color:#91bbff }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Графічні сесії</h1>
+    <ul id="modules"></ul>
+    <p id="message" role="status"></p>
+  </main>
+  <script>
+    fetch('/modules').then(response => {
+      if (!response.ok) throw new Error('Could not load modules');
+      return response.json();
+    }).then(modules => {
+      if (!modules.length) document.getElementById('message').textContent = 'Немає доступних модулів.';
+      for (const module of modules) {
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = module.href;
+        link.textContent = module.name;
+        item.append(link);
+        document.getElementById('modules').append(item);
+      }
+    }).catch(() => { document.getElementById('message').textContent = 'Не вдалося завантажити модулі.'; });
+  </script>
+</body>
+</html>
