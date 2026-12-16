@@ -6,7 +6,7 @@ volumes:
 
 services:
   postgres-17:
-    restart: unless-stopped
+    restart: none
     image: postgres:17
     environment:
       POSTGRES_DB: "postgres"

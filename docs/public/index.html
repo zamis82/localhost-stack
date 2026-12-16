@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cast Receiver</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+    }
+
+    cast-media-player {
+      --theme-hue: 210;
+      --splash-image: url("splash.png");
+      --playback-logo-image: url("logo.png");
+    }
+  </style>
+  <!-- Load CAF v3 directly from Google (do not self-host) -->
+  <script src="//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+</head>
+
+<body>
+  <cast-media-player id="player"></cast-media-player>
+
+  <script>
+    const context = cast.framework.CastReceiverContext.getInstance();
+    const playerManager = context.getPlayerManager();
+
+    // Optional: log framework events during development
+    context.setLoggerLevel(cast.framework.LoggerLevel.DEBUG);
+
+    // Example: intercept LOAD requests (e.g., attach auth headers or resolve custom IDs)
+    playerManager.setMessageInterceptor(
+      cast.framework.messages.MessageType.LOAD,
+      (loadRequestData) => loadRequestData
+    );
+
+    // Optional: listen for core media events
+    playerManager.addEventListener(
+      cast.framework.events.category.CORE,
+      (event) => {
+        console.log("CORE event:", event.type, event);
+      }
+    );
+
+    // Optional: listen for a custom namespace from senders
+    const CUSTOM_NAMESPACE = "urn:x-cast:com.example.custom";
+    context.addCustomMessageListener(CUSTOM_NAMESPACE, (event) => {
+      console.log("Custom message:", event.senderId, event.data);
+    });
+
+    // Optional: configure receiver options
+    const options = new cast.framework.CastReceiverOptions();
+    options.disableIdleTimeout = false;
+
+    context.start(options);
+  </script>
+</body>
+
+</html>
