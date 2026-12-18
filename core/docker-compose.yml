@@ -98,7 +98,7 @@ volumes:
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-home-ubuntu
+      device: /var/mnt-links/shared-home/shared-home-ubuntu
       o: "bind,uid=1000,gid=1000"
   shared-home-coder:
     external: false
@@ -106,7 +106,7 @@ volumes:
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-home-coder
+      device: /var/mnt-links/shared-home/shared-home-coder
       o: "bind,uid=1000,gid=1000"
   shared-home-syncthing:
     external: false
@@ -114,7 +114,7 @@ volumes:
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-home-syncthing
+      device: /var/mnt-links/shared-home/shared-home-syncthing
       o: "bind,uid=1000,gid=1000"
   shared-home-gitea:
     external: false
@@ -122,7 +122,7 @@ volumes:
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-home-gitea
+      device: /var/mnt-links/shared-home/shared-home-gitea
       o: "bind,uid=1000,gid=1000"
 
 services:
@@ -178,10 +178,11 @@ configs:
         "$$BASE_PATH/shared-projects"
         "$$BASE_PATH/shared-media"
         "$$BASE_PATH/shared-local"
-        "$$BASE_PATH/shared-home-ubuntu"
-        "$$BASE_PATH/shared-home-coder"
-        "$$BASE_PATH/shared-home-syncthing"
-        "$$BASE_PATH/shared-home-gitea"
+        "$$BASE_PATH/shared-home"
+        "$$BASE_PATH/shared-home/shared-home-ubuntu"
+        "$$BASE_PATH/shared-home/shared-home-coder"
+        "$$BASE_PATH/shared-home/shared-home-syncthing"
+        "$$BASE_PATH/shared-home/shared-home-gitea"
       )
 
       for sub_dir in "$${DIRS_TO_CREATE[@]}"; do
