@@ -7,13 +7,13 @@ networks:
 volumes:
   tmp-config:
   tmp-database:
-  shared-documents:
+  shared-home-documents:
     external: true
-  shared-projects:
+  shared-home-projects:
     external: true
-  shared-media:
+  shared-home-media:
     external: true
-  shared-local:
+  shared-home-local:
     external: true
   shared-home-syncthing:
     external: true
@@ -39,10 +39,10 @@ services:
     volumes:
       - tmp-config:/config
       - tmp-database:/database
-      - shared-documents:/srv/shared-documents:rw
-      - shared-projects:/srv/shared-projects:rw
-      - shared-media:/srv/shared-media:rw
-      - shared-local:/srv/shared-local:rw
+      - shared-home-documents:/srv/shared-home-documents:rw
+      - shared-home-projects:/srv/shared-home-projects:rw
+      - shared-home-media:/srv/shared-home-media:rw
+      - shared-home-local:/srv/shared-home-local:rw
       - shared-home-syncthing:/srv/shared-home-syncthing:ro
     labels:
       virtual.caddyfile: |

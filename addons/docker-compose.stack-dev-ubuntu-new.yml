@@ -5,7 +5,7 @@ networks:
     external: true
 
 volumes:
-  shared-apps:
+  shared-home-apps:
     external: true
 
 services:
@@ -30,7 +30,7 @@ services:
     #   - /dev/bus/usb:/dev/bus/usb
     volumes:
       - /etc/localtime:/etc/localtime:ro
-      - shared-apps:/external/shared-apps:rw
+      - shared-home-apps:/external/shared-home-apps:rw
     labels:
       virtual.caddyfile: |
         http://ubuntu-new.localhost {

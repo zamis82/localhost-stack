@@ -7,9 +7,9 @@ networks:
 volumes:
   shared-home-coder:
     external: true
-  shared-projects:
+  shared-home-projects:
     external: true
-  shared-local:
+  shared-home-local:
     external: true
 
 services:  
@@ -46,8 +46,8 @@ services:
         gid: "1000"
     volumes:
       - shared-home-coder:/home/ubuntu
-      - shared-projects:/external/shared-projects:rw
-      - shared-local:/external/shared-local:rw
+      - shared-home-projects:/external/shared-home-projects:rw
+      - shared-home-local:/external/shared-home-local:rw
     cpus: 2
     cpu_shares: 128
     mem_limit: 8G
@@ -85,7 +85,7 @@ configs:
   ssh_config:
     content: |
       Host *
-        IdentityFile /external/shared-projects/home/.ssh/id_rsa
+        IdentityFile /external/shared-home-projects/home/.ssh/id_rsa
         IdentitiesOnly yes
   context_host:
     content: |

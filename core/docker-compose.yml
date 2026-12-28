@@ -12,85 +12,61 @@ networks:
 #   BASEDIR: /var/mnt-links
 
 volumes:
-  shared-volumes:
+  shared-host-run:
     external: false
-    name: shared-volumes
-    driver: local
-    driver_opts:
-      type: none
-      device: /var/mnt-links/shared-volumes
-      o: "bind"
-  shared-volumes-host-run:
-    external: false
-    name: shared-volumes-host-run
+    name: shared-host-run
     driver: local
     driver_opts:
       type: none
       device: /var/run
       o: "bind"
-  shared-volumes-proxy-web-data:
+  shared-host-portainer:
     external: false
-    name: shared-volumes-proxy-web-data
+    name: shared-host-portainer
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-volumes/proxy-web-data
+      device: /var/mnt-links/shared-host/shared-host-portainer
       o: "bind"
-  shared-volumes-proxy-web-letsencrypt:
+  shared-home-apps:
     external: false
-    name: shared-volumes-proxy-web-letsencrypt
+    name: shared-home-apps
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-volumes/proxy-web-letsencrypt
-      o: "bind"
-  shared-volumes-portainer-data:
-    external: false
-    name: shared-volumes-portainer-data
-    driver: local
-    driver_opts:
-      type: none
-      device: /var/mnt-links/shared-volumes/portainer-data
-      o: "bind"
-  shared-apps:
-    external: false
-    name: shared-apps
-    driver: local
-    driver_opts:
-      type: none
-      device: /var/mnt-links/shared-apps
+      device: /var/mnt-links/shared-home-apps
       o: "bind,uid=1000,gid=1000"
-  shared-documents:
+  shared-home-documents:
     external: false
-    name: shared-documents
+    name: shared-home-documents
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-documents
+      device: /var/mnt-links/shared-home-documents
       o: "bind,uid=1000,gid=1000"
-  shared-projects:
+  shared-home-projects:
     external: false
-    name: shared-projects
+    name: shared-home-projects
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-projects
+      device: /var/mnt-links/shared-home-projects
       o: "bind,uid=1000,gid=1000"
-  shared-media:
+  shared-home-media:
     external: false
-    name: shared-media
+    name: shared-home-media
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-media
+      device: /var/mnt-links/shared-home-media
       o: "bind,uid=1000,gid=1000"
-  shared-local:
+  shared-home-local:
     external: false
-    name: shared-local
+    name: shared-home-local
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-local
+      device: /var/mnt-links/shared-home-local
       o: "bind,uid=1000,gid=1000"
   shared-home-ubuntu:
     external: false
@@ -147,16 +123,13 @@ services:
       - my-network-public
       - my-network-proxy
     volumes:
-      - shared-volumes:/data/shared-volumes:ro
-      - shared-volumes-host-run:/data/shared-volumes-host-run:ro
-      - shared-volumes-portainer-data:/data/shared-volumes-portainer-data:ro
-      - shared-volumes-proxy-web-data:/data/shared-volumes-proxy-web-data:ro
-      - shared-volumes-proxy-web-letsencrypt:/data/shared-volumes-proxy-web-letsencrypt:ro
-      - shared-apps:/data/shared-apps:ro
-      - shared-documents:/data/shared-documents:ro
-      - shared-projects:/data/shared-projects:ro
-      - shared-media:/data/shared-media:ro
-      - shared-local:/data/shared-local:ro
+      - shared-host-run:/data/shared-host-run:ro
+      - shared-host-portainer:/data/shared-host-portainer:ro
+      - shared-home-apps:/data/shared-home-apps:ro
+      - shared-home-documents:/data/shared-home-documents:ro
+      - shared-home-projects:/data/shared-home-projects:ro
+      - shared-home-media:/data/shared-home-media:ro
+      - shared-home-local:/data/shared-home-local:ro
       - shared-home-ubuntu:/data/shared-home-ubuntu:ro
       - shared-home-coder:/data/shared-home-coder:ro
       - shared-home-syncthing:/data/shared-home-syncthing:ro
@@ -171,14 +144,12 @@ configs:
       DIRS_TO_CREATE=(
         "$$BASE_PATH/shared-volumes"
         "$$BASE_PATH/shared-volumes/portainer-data"
-        "$$BASE_PATH/shared-volumes/proxy-web-data"
-        "$$BASE_PATH/shared-volumes/proxy-web-letsencrypt"
-        "$$BASE_PATH/shared-apps"
-        "$$BASE_PATH/shared-documents"
-        "$$BASE_PATH/shared-projects"
-        "$$BASE_PATH/shared-media"
-        "$$BASE_PATH/shared-local"
         "$$BASE_PATH/shared-home"
+        "$$BASE_PATH/shared-home/shared-home-apps"
+        "$$BASE_PATH/shared-home/shared-home-documents"
+        "$$BASE_PATH/shared-home/shared-home-projects"
+        "$$BASE_PATH/shared-home/shared-home-media"
+        "$$BASE_PATH/shared-home/shared-home-local"
         "$$BASE_PATH/shared-home/shared-home-ubuntu"
         "$$BASE_PATH/shared-home/shared-home-coder"
         "$$BASE_PATH/shared-home/shared-home-syncthing"

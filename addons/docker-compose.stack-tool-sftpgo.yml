@@ -7,13 +7,13 @@ networks:
 volumes:
   stack-tool-sftpgo-config:
     external: true
-  shared-documents:
+  shared-home-documents:
     external: true
-  shared-projects:
+  shared-home-projects:
     external: true
-  shared-media:
+  shared-home-media:
     external: true
-  shared-local:
+  shared-home-local:
     external: true
   shared-home-syncthing:
     external: true
@@ -37,10 +37,10 @@ services:
       - /srv/sftpgo:size=1M
     volumes:
       - stack-tool-sftpgo-config:/var/lib/sftpgo
-      - shared-documents:/external/shared-documents:rw
-      - shared-projects:/external/shared-projects:rw
-      - shared-media:/external/shared-media:rw
-      - shared-local:/external/shared-local:rw
+      - shared-home-documents:/external/shared-home-documents:rw
+      - shared-home-projects:/external/shared-home-projects:rw
+      - shared-home-media:/external/shared-home-media:rw
+      - shared-home-local:/external/shared-home-local:rw
       - shared-home-syncthing:/external/shared-home-syncthing:ro
     labels:
       virtual.caddyfile: |

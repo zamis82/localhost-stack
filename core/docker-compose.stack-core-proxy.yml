@@ -19,10 +19,6 @@ volumes:
       type: tmpfs
       device: tmpfs
       o: "size=1M"
-  shared-volumes-proxy-web-data:
-    external: true
-  shared-volumes-proxy-web-letsencrypt:
-    external: true
 
 services:
   proxy-int-gen:
@@ -132,33 +128,6 @@ services:
         <div>
           <a class="shadow" href="http://home.localhost">Home</a>
           <small>http://home.localhost</small>
-        </div>
-
-  proxy-web:
-    restart: always
-    image: docker.io/jc21/nginx-proxy-manager:2.16.0
-    extra_hosts:
-      - host:host-gateway      
-    networks:
-      - my-network-public
-      - my-network-proxy
-    expose:
-      - 80
-      - 81
-      - 443
-    volumes:
-      - shared-volumes-proxy-web-data:/data
-      - shared-volumes-proxy-web-letsencrypt:/etc/letsencrypt
-    labels:
-      virtual.caddyfile: |
-        http://proxy-web.localhost {
-          reverse_proxy http://proxy-web:81 {
-          }
-        }
-      virtual.homefile: |
-        <div>
-          <a class="shadow" href="http://proxy-web.localhost">Nginx Proxy Manager</a>
-          <small>http://proxy-web.localhost</small>
         </div>
 
 configs:

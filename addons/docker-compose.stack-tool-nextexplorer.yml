@@ -7,13 +7,13 @@ networks:
 volumes:
   stack-tool-nextexplorer-config:
     external: true
-  shared-documents:
+  shared-home-documents:
     external: true
-  shared-projects:
+  shared-home-projects:
     external: true
-  shared-media:
+  shared-home-media:
     external: true
-  shared-local:
+  shared-home-local:
     external: true
   shared-home-syncthing:
     external: true
@@ -34,10 +34,10 @@ services:
     volumes:
       - tmp-cache:/cache
       - stack-tool-nextexplorer-config:/config
-      - shared-documents:/mnt/shared-documents:rw
-      - shared-projects:/mnt/shared-projects:rw
-      - shared-media:/mnt/shared-media:rw
-      - shared-local:/mnt/shared-local:rw
+      - shared-home-documents:/mnt/shared-home-documents:rw
+      - shared-home-projects:/mnt/shared-home-projects:rw
+      - shared-home-media:/mnt/shared-home-media:rw
+      - shared-home-local:/mnt/shared-home-local:rw
       - shared-home-syncthing:/mnt/shared-home-syncthing:ro
     labels:
       virtual.caddyfile: |

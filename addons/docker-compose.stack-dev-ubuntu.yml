@@ -7,11 +7,11 @@ networks:
 volumes:
   shared-home-ubuntu:
     external: true
-  shared-apps:
+  shared-home-apps:
     external: true
-  shared-projects:
+  shared-home-projects:
     external: true
-  shared-local:
+  shared-home-local:
     external: true
 
 services:
@@ -45,9 +45,9 @@ services:
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - shared-home-ubuntu:/home/ubuntu:rw
-      - shared-apps:/external/shared-apps:rw
-      - shared-projects:/external/shared-projects:rw
-      - shared-local:/external/shared-local:rw
+      - shared-home-apps:/external/shared-home-apps:rw
+      - shared-home-projects:/external/shared-home-projects:rw
+      - shared-home-local:/external/shared-home-local:rw
     cpu_shares: 128
     mem_limit: 8G
     labels:
