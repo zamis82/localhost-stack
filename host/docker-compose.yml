@@ -20,13 +20,13 @@ volumes:
       type: none
       device: /var/run
       o: "bind"
-  shared-host-portainer:
+  shared-home-portainer:
     external: false
-    name: shared-host-portainer
+    name: shared-home-portainer
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-host/shared-host-portainer
+      device: /var/mnt-links/shared-host/shared-home-portainer
       o: "bind"
   shared-home-apps:
     external: false
@@ -34,7 +34,7 @@ volumes:
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-home-apps
+      device: /var/mnt-links/shared-home/shared-home-apps
       o: "bind,uid=1000,gid=1000"
   shared-home-documents:
     external: false
@@ -42,7 +42,7 @@ volumes:
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-home-documents
+      device: /var/mnt-links/shared-home/shared-home-documents
       o: "bind,uid=1000,gid=1000"
   shared-home-projects:
     external: false
@@ -50,7 +50,7 @@ volumes:
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-home-projects
+      device: /var/mnt-links/shared-home/shared-home-projects
       o: "bind,uid=1000,gid=1000"
   shared-home-media:
     external: false
@@ -58,7 +58,7 @@ volumes:
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-home-media
+      device: /var/mnt-links/shared-host/shared-home-media
       o: "bind,uid=1000,gid=1000"
   shared-home-local:
     external: false
@@ -66,7 +66,7 @@ volumes:
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-home-local
+      device: /var/mnt-links/shared-home/shared-home-local
       o: "bind,uid=1000,gid=1000"
   shared-home-ubuntu:
     external: false
@@ -90,7 +90,7 @@ volumes:
     driver: local
     driver_opts:
       type: none
-      device: /var/mnt-links/shared-home/shared-home-syncthing
+      device: /var/mnt-links/shared-host/shared-home-syncthing
       o: "bind,uid=1000,gid=1000"
   shared-home-gitea:
     external: false
@@ -111,7 +111,7 @@ services:
         target: /entrypoint.sh
         mode: 0555
     volumes:
-      - /var/mnt-links:/var/mnt-links
+      - /var/mnt-links:/var/mnt-links:rw
     entrypoint: ["/entrypoint.sh"]
 
   core-use:
@@ -124,7 +124,7 @@ services:
       - my-network-proxy
     volumes:
       - shared-host-run:/data/shared-host-run:ro
-      - shared-host-portainer:/data/shared-host-portainer:ro
+      - shared-home-portainer:/data/shared-home-portainer:ro
       - shared-home-apps:/data/shared-home-apps:ro
       - shared-home-documents:/data/shared-home-documents:ro
       - shared-home-projects:/data/shared-home-projects:ro
@@ -142,17 +142,17 @@ configs:
       #!/usr/bin/env bash
       BASE_PATH="/var/mnt-links"
       DIRS_TO_CREATE=(
-        "$$BASE_PATH/shared-volumes"
-        "$$BASE_PATH/shared-volumes/portainer-data"
+        "$$BASE_PATH/shared-host"
+        "$$BASE_PATH/shared-host/shared-home-portainer"
+        "$$BASE_PATH/shared-host/shared-home-syncthing"
+        "$$BASE_PATH/shared-host/shared-home-media"
         "$$BASE_PATH/shared-home"
         "$$BASE_PATH/shared-home/shared-home-apps"
         "$$BASE_PATH/shared-home/shared-home-documents"
         "$$BASE_PATH/shared-home/shared-home-projects"
-        "$$BASE_PATH/shared-home/shared-home-media"
         "$$BASE_PATH/shared-home/shared-home-local"
         "$$BASE_PATH/shared-home/shared-home-ubuntu"
         "$$BASE_PATH/shared-home/shared-home-coder"
-        "$$BASE_PATH/shared-home/shared-home-syncthing"
         "$$BASE_PATH/shared-home/shared-home-gitea"
       )
 

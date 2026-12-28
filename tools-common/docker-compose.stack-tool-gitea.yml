@@ -11,7 +11,7 @@ volumes:
 services:
   gitea:
     restart: no
-    image: docker.gitea.com/gitea:28.4.0
+    image: docker.gitea.com/gitea:29.0.0
     hostname: gitea.localhost
     networks:
       - my-network-proxy

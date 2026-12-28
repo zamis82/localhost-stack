@@ -7,7 +7,7 @@ networks:
     external: true
 
 volumes:
-  shared-host-portainer:
+  shared-home-portainer:
     external: true
 
 services:
@@ -23,7 +23,7 @@ services:
     ports:
       - 127.0.0.1:9000:9000
     volumes:
-      - shared-host-portainer:/data
+      - shared-home-portainer:/data
       - /var/run/docker.sock:/var/run/docker.sock
     labels:
       virtual.caddyfile: |
