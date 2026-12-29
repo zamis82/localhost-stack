@@ -9,7 +9,7 @@ services:
         FROM alpine/curl:8.23.0 AS downloads-ub
         ARG TARGETARCH
         ENV ARCH=$$TARGETARCH
-        ENV VERSION="5.26.19"
+        ENV VERSION="5.26.20"
         RUN curl -fsSL https://unitybase.info/media/files/ub-server-v$${VERSION}EE.deb -o /tmp/ub-server.deb
 
         FROM ubuntu:26.04

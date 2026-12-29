@@ -6,7 +6,7 @@ services:
     image: localhost/build-localhost-ubuntu-new-xfce4
     build:
       dockerfile_inline: |
-        FROM localhost/build-localhost-base-image
+        FROM localhost/build-localhost-ubuntu-base
 
         RUN apt install -y xfce4
         RUN apt install -y xfce4-goodies
@@ -325,7 +325,7 @@ services:
 
         EOFG
 
-        COPY session-broker/ /opt/session-broker/
+        COPY opt/ /opt/
 
         RUN <<EOFG
         s6-add longrun dbus 'mkdir -p /run/dbus && exec dbus-daemon --system --nofork'

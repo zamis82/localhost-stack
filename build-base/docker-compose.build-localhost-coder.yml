@@ -12,7 +12,7 @@ services:
         ENV VERSION="4.151.0"
         RUN curl -fsSL https://github.com/coder/code-server/releases/download/v$${VERSION}/code-server_$${VERSION}_$${ARCH}.deb -o /tmp/code-server.deb
 
-        FROM localhost/build-localhost-base-image
+        FROM localhost/build-localhost-ubuntu-base
 
         RUN curl -fsSL https://get.docker.com | VERSION=29.10.2 sh
         RUN mkdir -p /opt/nvm && curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | NVM_DIR=/opt/nvm bash

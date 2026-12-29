@@ -6,7 +6,7 @@ services:
     image: localhost/build-localhost-ubuntu-new-multi
     build:
       dockerfile_inline: |
-        FROM localhost/build-localhost-base-image
+        FROM localhost/build-localhost-ubuntu-base
 
         RUN <<EOFG
         #=======

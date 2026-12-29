@@ -1,34 +1,18 @@
-name: build-localhost-base-image
+name: build-localhost-ubuntu-base-s6
 
 services:
-  build-localhost-base-image:
+  build-localhost-ubuntu-base-s6:
     restart: no
-    image: localhost/build-localhost-base-image
+    image: localhost/build-localhost-ubuntu-base-s6
     build:
       dockerfile_inline: |
         FROM ubuntu:26.04
         ARG TARGETARCH
 
         RUN apt update
-        RUN apt install -y software-properties-common apt-utils
-        RUN add-apt-repository -y universe
-        RUN add-apt-repository -y ppa:xtradeb/apps
-
-        RUN apt update
         RUN apt install -y sudo gosu supervisor
-        RUN apt install -y curl ca-certificates bubblewrap slirp4netns iptables iputils-ping nmap socat uidmap iproute2
-        RUN apt install -y gnupg openssl ssh git git-lfs git-filter-repo unzip
-        RUN apt install -y coreutils util-linux dialog libicu78 multipath-tools encfs e2fsprogs cryptsetup
-        RUN apt install -y libfuse2t64 dbus dbus-user-session dbus-x11
-        RUN apt install -y greetd nwg-hello
-        RUN apt install -y seatd wayvnc xwayland
-        RUN apt install -y wlr-randr labwc sway cage
-        RUN apt install -y libsecret-1-0 libsecret-tools
-        RUN apt install -y gnome-keyring libpam-gnome-keyring
-        RUN apt install -y python3-pam
-        RUN apt install -y htop mc thunar-archive-plugin
-        RUN apt install -y chromium
-
+        RUN apt install -y curl ca-certificates
+        
         RUN <<EOFG
         echo 'kernel.unprivileged_userns_clone=1' >> /etc/sysctl.d/userns.conf
         echo 'net.ipv4.ip_unprivileged_port_start=0' >> /etc/sysctl.d/userns.conf
@@ -36,9 +20,9 @@ services:
         echo 'fs.inotify.max_user_instances=8192' >> /etc/sysctl.d/userns.conf
         EOFG
 
-        ARG S6_OVERLAY_VERSION=3.2.3.2
-        ENV S6_CMD_USE_TERMINAL=1
         RUN <<EOFG
+        S6_OVERLAY_VERSION=3.2.3.2
+        S6_CMD_USE_TERMINAL=1
         case "$${TARGETARCH}" in
           amd64) S6_ARCH="x86_64" ;;
           arm64) S6_ARCH="aarch64" ;;
@@ -46,7 +30,9 @@ services:
         esac
         # curl -fsSL "https://github.com/just-containers/s6-overlay/releases/download/v$${S6_OVERLAY_VERSION}/s6-overlay-noarch.tar.xz" | tar -C / -Jxpf -
         # curl -fsSL "https://github.com/just-containers/s6-overlay/releases/download/v$${S6_OVERLAY_VERSION}/s6-overlay-$${S6_ARCH}.tar.xz" | tar -C / -Jxpf -
+        EOFG
 
+        RUN <<EOFG
         cat <<'EOF' > /supervisord.conf
         [supervisord]
         nodaemon=true
